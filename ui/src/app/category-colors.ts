@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "./api"
 import type { CategoriesResponse } from "./api-types"
@@ -7,8 +8,10 @@ export function useCategoryColors(): (categoryId: number | null | undefined) => 
     queryKey: ["categories", "options"],
     queryFn: () => apiFetch<CategoriesResponse>("/api/categories/options"),
   })
-  const slots = new Map((data?.categories ?? []).map((category) => [category.id, category.color]))
-  return (categoryId) => (categoryId == null ? null : (slots.get(categoryId) ?? null))
+  return useMemo(() => {
+    const slots = new Map((data?.categories ?? []).map((category) => [category.id, category.color]))
+    return (categoryId) => (categoryId == null ? null : (slots.get(categoryId) ?? null))
+  }, [data])
 }
 
 export const CHART_CATEGORIES = 7

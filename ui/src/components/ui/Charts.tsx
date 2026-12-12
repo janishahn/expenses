@@ -1,5 +1,5 @@
 import { t } from "../../i18n/messages"
-import { useId, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import clsx from "clsx"
 import { usePrivacy } from "../../app/privacy"
 import { Swatch, type ChartFocus } from "./ChartCard"
@@ -182,23 +182,7 @@ export type LineBand = {
   stepLo?: boolean
 }
 
-export function LineChart({
-  labels,
-  series,
-  bands = [],
-  height = 190,
-  zero = false,
-  mark,
-  partial,
-  idle,
-  formatY,
-  xEvery = 1,
-  ticks: xTicks,
-  markers = [],
-  focus,
-  tooltip,
-  onSelect,
-}: {
+type LineChartProps = {
   labels: string[]
   series: LineSeries[]
   bands?: LineBand[]
@@ -214,25 +198,165 @@ export function LineChart({
   focus?: ChartFocus
   tooltip: (index: number) => ReactNode
   onSelect?: (index: number) => void
-}) {
-  const hidden = usePrivacy()
+}
+
+function lineDrawing({
+  labels,
+  series,
+  bands = [],
+  height = 190,
+  zero = false,
+  mark,
+  partial,
+  formatY,
+  markers = [],
+  focus,
+}: LineChartProps, hidden: boolean, clipId: string) {
   const seriesKey = series.map((entry) => `${entry.key}:${entry.values.join(",")}`).join("|")
-  const { root, tip: hover, down, move, leave, cancel, tap, open } = useChartTip<number>(undefined, seriesKey)
-  const clipId = useId()
   const H = height
   const n = labels.length
   const values = [...series.flatMap((entry) => entry.values), ...bands.flatMap((band) => [...band.lo, ...band.hi])].filter(
     (value): value is number => value !== null
   )
-  const width = useInlineSize(root, n > 0 && values.length > 0)
   if (!n || !values.length) return null
-  const plotWidth = width
   const { lo, hi } = paddedRange(values, zero)
   const x = (index: number) => (n > 1 ? 8 + (index / (n - 1)) * (W - 16) : W / 2)
   const y = (value: number) => 6 + (1 - (value - lo) / (hi - lo)) * (H - 12)
   const { ticks, yLabels } = labelTicks(niceTicks(lo, hi, 3), hidden, formatY)
   const cut = partial ?? n
 
+  const axis = (
+    <div className={s.yax} style={{ height: H }} aria-hidden="true">
+      {ticks.map((tick, index) => (
+        <span key={tick} className={s.ylab} style={{ top: `${(y(tick) / H) * 100}%` }}>
+          {yLabels[index]}
+        </span>
+      ))}
+    </div>
+  )
+  const background = (
+    <>
+      {ticks.map((tick) => (
+        <line key={tick} x1={0} x2={W} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" vectorEffect="non-scaling-stroke" />
+      ))}
+      {zero && lo < 0 ? (
+        <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--ink-3)" vectorEffect="non-scaling-stroke" />
+      ) : null}
+      {bands.map((band) =>
+        runs(band.lo.map((value, index) => (value === null || band.hi[index] === null || index >= cut ? null : value))).map((run) => {
+          const lo = run.flatMap((index, position) => {
+            const point = `${x(index)},${y(band.lo[index] as number)}`
+            return band.stepLo && position > 0 ? [`${x(index)},${y(band.lo[run[position - 1]] as number)}`, point] : [point]
+          })
+          const clip = `${clipId}${band.key}${run[0]}`
+          const edge = band.clip === "above" ? 0 : H
+          return (
+            <g key={`${band.key}-${run[0]}`}>
+              {band.clip ? (
+                <clipPath id={clip}>
+                  <polygon points={`${x(run[0])},${edge} ${lo.join(" ")} ${x(run[run.length - 1])},${edge}`} />
+                </clipPath>
+              ) : null}
+              <polygon
+                fill={band.fill ?? "var(--band)"}
+                clipPath={band.clip && `url(#${clip})`}
+                opacity={dimmed(focus, band.key) ? 0.22 : 1}
+                points={[...run.map((index) => `${x(index)},${y(band.hi[index] as number)}`), ...[...lo].reverse()].join(" ")}
+              />
+            </g>
+          )
+        })
+      )}
+      {mark !== undefined ? (
+        <line
+          x1={x(mark)}
+          x2={x(mark)}
+          y1={0}
+          y2={H}
+          stroke="var(--ink-3)"
+          strokeDasharray="2 3"
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
+    </>
+  )
+  const paths = (
+    <>
+      {series.map((entry) =>
+        runs(entry.values)
+          .flatMap((run) => [
+            { run: run.filter((index) => index < cut), dash: entry.dash },
+            { run: run.filter((index) => index >= cut - 1), dash: true },
+          ])
+          .filter(({ run }) => run.length > 1)
+          .map(({ run, dash }) => (
+            <polyline
+              key={`${entry.key}-${run[0]}`}
+              fill="none"
+              stroke={entry.color ?? "var(--ink)"}
+              strokeWidth={entry.width ?? 1.75}
+              strokeDasharray={dash ? "4 4" : undefined}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              opacity={dimmed(focus, entry.key) ? 0.22 : 1}
+              points={run
+                .flatMap((index, position) => {
+                  const point = `${x(index)},${y(entry.values[index] as number)}`
+                  return entry.step && position > 0
+                    ? [`${x(index)},${y(entry.values[run[position - 1]] as number)}`, point]
+                    : [point]
+                })
+                .join(" ")}
+            />
+          ))
+      )}
+    </>
+  )
+  const markerNodes = markers.map((marker) => (
+    <span
+      key={marker.key}
+      className={clsx(s.marker, marker.ring && s.markerRing)}
+      style={{
+        left: `${(x(marker.index) / W) * 100}%`,
+        top: `${(y(marker.value) / H) * 100}%`,
+        color: marker.color ?? "var(--ink)",
+        opacity: dimmed(focus, marker.group) ? 0.22 : undefined,
+      }}
+    />
+  ))
+  return { seriesKey, n, H, x, y, yLabels, axis, background, paths, markerNodes }
+}
+
+export function LineChart(props: LineChartProps) {
+  const hidden = usePrivacy()
+  const clipId = useId()
+  const drawing = useMemo(() => lineDrawing(props, hidden, clipId), [props, hidden, clipId])
+  const { root, tip: hover, down, move, leave, cancel, tap, open } = useChartTip<number>(undefined, drawing?.seriesKey)
+  const plotWidth = useInlineSize(root, drawing !== null)
+  const { labels, ticks: xTicks, mark, xEvery = 1, series, idle, tooltip, onSelect } = props
+  const xLabels = useMemo(() => {
+    if (!drawing) return null
+    const { n, x } = drawing
+    const candidates = labelCandidates(n, plotWidth, xTicks, xEvery, mark)
+    const shownLabels =
+      plotWidth > 0
+        ? fittingLabels(candidates, labels, (index) => (x(index) / W) * plotWidth, plotWidth, axisFont())
+        : new Set(candidates)
+
+    return (
+      <div className={s.xlab} aria-hidden="true">
+        {labels.map((label, index) =>
+          shownLabels.has(index) ? (
+            <span key={index} style={xLabelStyle(index, n, x(index))}>
+              {label}
+            </span>
+          ) : null
+        )}
+      </div>
+    )
+  }, [drawing, labels, plotWidth, xTicks, xEvery, mark])
+  if (!drawing) return null
+  const { n, H, x, y, yLabels } = drawing
   const indexAt = (event: MouseEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = (event.clientX - box.left) / box.width
@@ -244,11 +368,6 @@ export function LineChart({
     move(String(index), index, event, true, selectAt(index))
   }
   const active = hover?.item ?? idle
-  const candidates = labelCandidates(n, plotWidth, xTicks, xEvery, mark)
-  const shownLabels =
-    plotWidth > 0
-      ? fittingLabels(candidates, labels, (index) => (x(index) / W) * plotWidth, plotWidth, axisFont())
-      : new Set(candidates)
 
   return (
     <div
@@ -257,13 +376,7 @@ export function LineChart({
       style={yAxisStyle(yLabels)}
       onPointerDownCapture={down}
     >
-      <div className={s.yax} style={{ height: H }} aria-hidden="true">
-        {ticks.map((tick, index) => (
-          <span key={tick} className={s.ylab} style={{ top: `${(y(tick) / H) * 100}%` }}>
-            {yLabels[index]}
-          </span>
-        ))}
-      </div>
+      {drawing.axis}
       <div
         className={s.plot}
         data-clickable={onSelect ? "" : undefined}
@@ -281,48 +394,7 @@ export function LineChart({
         }
       >
         <svg className={s.chart} style={{ height: H }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-          {ticks.map((tick) => (
-            <line key={tick} x1={0} x2={W} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" vectorEffect="non-scaling-stroke" />
-          ))}
-          {zero && lo < 0 ? (
-            <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--ink-3)" vectorEffect="non-scaling-stroke" />
-          ) : null}
-          {bands.map((band) =>
-            runs(band.lo.map((value, index) => (value === null || band.hi[index] === null || index >= cut ? null : value))).map((run) => {
-              const lo = run.flatMap((index, position) => {
-                const point = `${x(index)},${y(band.lo[index] as number)}`
-                return band.stepLo && position > 0 ? [`${x(index)},${y(band.lo[run[position - 1]] as number)}`, point] : [point]
-              })
-              const clip = `${clipId}${band.key}${run[0]}`
-              const edge = band.clip === "above" ? 0 : H
-              return (
-                <g key={`${band.key}-${run[0]}`}>
-                  {band.clip ? (
-                    <clipPath id={clip}>
-                      <polygon points={`${x(run[0])},${edge} ${lo.join(" ")} ${x(run[run.length - 1])},${edge}`} />
-                    </clipPath>
-                  ) : null}
-                  <polygon
-                    fill={band.fill ?? "var(--band)"}
-                    clipPath={band.clip && `url(#${clip})`}
-                    opacity={dimmed(focus, band.key) ? 0.22 : 1}
-                    points={[...run.map((index) => `${x(index)},${y(band.hi[index] as number)}`), ...[...lo].reverse()].join(" ")}
-                  />
-                </g>
-              )
-            })
-          )}
-          {mark !== undefined ? (
-            <line
-              x1={x(mark)}
-              x2={x(mark)}
-              y1={0}
-              y2={H}
-              stroke="var(--ink-3)"
-              strokeDasharray="2 3"
-              vectorEffect="non-scaling-stroke"
-            />
-          ) : null}
+          {drawing.background}
           {hover ? (
             <line
               x1={x(hover.item)}
@@ -333,47 +405,9 @@ export function LineChart({
               vectorEffect="non-scaling-stroke"
             />
           ) : null}
-          {series.map((entry) =>
-            runs(entry.values)
-              .flatMap((run) => [
-                { run: run.filter((index) => index < cut), dash: entry.dash },
-                { run: run.filter((index) => index >= cut - 1), dash: true },
-              ])
-              .filter(({ run }) => run.length > 1)
-              .map(({ run, dash }) => (
-                <polyline
-                  key={`${entry.key}-${run[0]}`}
-                  fill="none"
-                  stroke={entry.color ?? "var(--ink)"}
-                  strokeWidth={entry.width ?? 1.75}
-                  strokeDasharray={dash ? "4 4" : undefined}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  opacity={dimmed(focus, entry.key) ? 0.22 : 1}
-                  points={run
-                    .flatMap((index, position) => {
-                      const point = `${x(index)},${y(entry.values[index] as number)}`
-                      return entry.step && position > 0
-                        ? [`${x(index)},${y(entry.values[run[position - 1]] as number)}`, point]
-                        : [point]
-                    })
-                    .join(" ")}
-                />
-              ))
-          )}
+          {drawing.paths}
         </svg>
-        {markers.map((marker) => (
-          <span
-            key={marker.key}
-            className={clsx(s.marker, marker.ring && s.markerRing)}
-            style={{
-              left: `${(x(marker.index) / W) * 100}%`,
-              top: `${(y(marker.value) / H) * 100}%`,
-              color: marker.color ?? "var(--ink)",
-              opacity: dimmed(focus, marker.group) ? 0.22 : undefined,
-            }}
-          />
-        ))}
+        {drawing.markerNodes}
         {active !== undefined
           ? series.map((entry) => {
               const value = entry.values[active]
@@ -391,15 +425,7 @@ export function LineChart({
             })
           : null}
       </div>
-      <div className={s.xlab} aria-hidden="true">
-        {labels.map((label, index) =>
-          shownLabels.has(index) ? (
-            <span key={index} style={xLabelStyle(index, n, x(index))}>
-              {label}
-            </span>
-          ) : null
-        )}
-      </div>
+      {xLabels}
       {hover ? (
         <PointerTip at={hover.at} open={open}>
           {tooltip(hover.item)}

@@ -150,6 +150,7 @@ final class APIContractTests: XCTestCase {
         "search_reimbursement_expenses": decodes(ReimbursementExpenseSearchResponse.self),
         "settings": decodes(SettingsResponse.self),
         "tag_detail": decodes(TagDetailResponse.self),
+        "tag_options": decodes(TagOptionsResponse.self),
         "tags": decodes(TagsResponse.self),
         "templates": decodes(TemplatesResponse.self),
         "transaction_detail": decodes(TransactionDetail.self),

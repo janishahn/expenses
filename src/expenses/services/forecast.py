@@ -1,7 +1,7 @@
 import random
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
 from typing import Optional, TypedDict
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, aliased, joinedload
 
 from expenses.core.clock import local_today
 from expenses.core.localization import translate
-from expenses.core.periods import Period, add_months, month_end, month_start
+from expenses.core.periods import add_months, month_end, month_start
 from expenses.db.models import (
     Category,
     CurrencyCode,
@@ -31,9 +31,9 @@ from expenses.schemas.forecast import (
     ScenarioOneTimeIn,
     ScenarioRemoveRuleIn,
 )
+from expenses.services.balance_anchors import BalanceAnchorService
 from expenses.services.categories import CategoryService
 from expenses.services.common import get_current_user_id
-from expenses.services.metrics import MetricsService
 from expenses.services.recurrence import monthly_equivalent_cents, next_date_in_range
 
 
@@ -231,9 +231,8 @@ class ForecastService:
         return [add_months(first, offset) for offset in range(horizon)]
 
     def _starting_balance_cents(self, *, today: date) -> int:
-        all_period = Period("all", date(1970, 1, 1), today)
-        return int(
-            MetricsService(self.session, self.user_id).kpis(all_period)["balance"]
+        return BalanceAnchorService(self.session, self.user_id).balance_as_of(
+            datetime.combine(today, time.max)
         )
 
     def _load_projection_rules(self) -> list["ForecastService.ProjectionRule"]:

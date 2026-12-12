@@ -2027,6 +2027,17 @@ _GAIN_RANGES = [
 ]
 
 
+def test_net_worth_samples_the_same_values_as_daily_performance(db_session) -> None:
+    ledger, book = _gain_ledger()
+    result = performance(ledger, book, None, _GAIN_END)
+    values = {point.date: point.value_cents for point in result.points}
+    for start in (date(2024, 1, 1), date(2025, 6, 1)):
+        worth = analytics.net_worth(db_session, 1, ledger, book, start, _GAIN_END)
+        assert all(
+            point.portfolio_cents == values.get(point.date, 0) for point in worth.points
+        )
+
+
 @pytest.mark.parametrize("start", _GAIN_RANGES)
 @pytest.mark.parametrize("end", [_GAIN_END, date(2025, 3, 31)])
 def test_the_gain_splits_by_source_and_by_holding(start, end) -> None:
@@ -2613,6 +2624,24 @@ def test_a_split_conflict_found_later_blocks_only_its_own_bookings(
         json=transfer | {"note": "Moved"},
     )
     assert edited.status_code == 422
+
+
+def test_intraday_uses_the_trading_date_when_berlin_is_a_day_ahead(monkeypatch) -> None:
+    instrument = _instrument()
+    instrument.yahoo_symbol = "AAA.DE"
+    tomorrow = _START + timedelta(days=1)
+    ledger = Ledger(
+        [_buy_one(1, instrument, _START), _buy_one(2, instrument, tomorrow)],
+        {1: instrument},
+    )
+    at = datetime.combine(tomorrow, time(8), UTC)
+    monkeypatch.setattr(
+        market_data,
+        "intraday_series",
+        lambda symbols, range_: {symbol: [(at, 100_000_000)] for symbol in symbols},
+    )
+    [point] = intraday(ledger, PriceBook({}), _START, "1d").points
+    assert point.value_cents == 20_000
 
 
 def test_intraday_values_shares_of_a_split_booked_later_in_their_units(

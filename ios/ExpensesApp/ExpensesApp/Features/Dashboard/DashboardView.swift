@@ -789,17 +789,22 @@ private struct NetWorthSection: View {
 
     private func chart(_ points: [PortfolioNetWorthPoint], unpriced: Bool) -> some View {
         let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
+        let dateLabel = AppLanguage.text("Date")
+        let amountLabel = AppLanguage.text("Amount")
+        let seriesLabel = AppLanguage.text("Series")
+        let labeled = points.map { (point: $0, day: AppFormatters.portfolioDate($0.date)) }
         return Chart {
             ForEach(Line.allCases, id: \.self) { line in
-                ForEach(points, id: \.date) { point in
-                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), line.cents(point)), series: .value(AppLanguage.text("Series"), line.title))
+                let title = line.title
+                ForEach(labeled, id: \.point.date) { point, day in
+                    LineMark(x: .value(dateLabel, point.date), y: .value(amountLabel, line.cents(point)), series: .value(seriesLabel, title))
                         .foregroundStyle(color(line))
-                        .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), \(line.title)")
+                        .accessibilityLabel("\(day), \(title)")
                         .accessibilityValue(unknown(line, point, in: points, unpriced: unpriced) ? AppLanguage.text("Unknown") : model.amountString(line.cents(point)))
                 }
             }
             if let shown {
-                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
+                RuleMark(x: .value(dateLabel, shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)

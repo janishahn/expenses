@@ -15,6 +15,7 @@ from expenses.db.models import Instrument, PortfolioTransaction, PriceDaily
 from expenses.services.portfolio.analytics import (
     Ledger,
     dividends,
+    net_worth,
     performance,
     period_returns,
     realized_gains,
@@ -531,7 +532,7 @@ def test_reports_count_only_the_real_depots(
     }
 
 
-def test_shares_moved_between_depots_move_no_money() -> None:
+def test_shares_moved_between_depots_move_no_money(db_session) -> None:
     bookings = _Bookings(_instrument())
     bookings.buy(date(2026, 3, 2), 10, 100_000)
     shares = 10 * 10**8
@@ -556,6 +557,10 @@ def test_shares_moved_between_depots_move_no_money() -> None:
         for point in value_series(ledger, book, date(2026, 3, 9))
         if point.day == date(2026, 3, 5)
     ] == [110_000]
+    worth = net_worth(db_session, 1, ledger, book, result.start, result.end)
+    assert [point.portfolio_cents for point in worth.points] == [
+        point.value_cents for point in result.points
+    ]
 
 
 def test_shares_moved_in_and_sold_the_same_day_keep_the_return_sane() -> None:

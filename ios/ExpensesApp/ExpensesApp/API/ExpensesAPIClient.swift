@@ -441,6 +441,10 @@ struct ExpensesAPIClient {
         try await request(path: "/api/categories/options", bearerToken: token)
     }
 
+    func tagOptions(token: String) async throws -> TagOptionsResponse {
+        try await request(path: "/api/tags/options?include_archived=1", bearerToken: token)
+    }
+
     func tags(period: PeriodSelection, token: String) async throws -> TagsResponse {
         var components = URLComponents()
         components.path = "/api/tags"
@@ -1480,6 +1484,7 @@ struct ExpensesAPIClient {
 struct EmptyResponse: Decodable {}
 
 private enum BackendDateParser {
+    private static let day = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
     private static let iso8601Fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -1491,7 +1496,10 @@ private enum BackendDateParser {
     private static let dateOnly = formatter("yyyy-MM-dd")
 
     static func parse(_ value: String) -> Date? {
-        iso8601Fractional.date(from: value)
+        if value.utf8.count == 10, let date = try? day.parse(value), day.format(date) == value {
+            return date
+        }
+        return iso8601Fractional.date(from: value)
             ?? iso8601.date(from: value)
             ?? fractional.date(from: value)
             ?? seconds.date(from: value)

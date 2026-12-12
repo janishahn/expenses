@@ -42,7 +42,7 @@ from expenses.schemas.transactions import (
 )
 from expenses.services.auto_categorization import suggestions_for
 from expenses.services.categories import CategoryService
-from expenses.services.csv_transfer import CSVService
+from expenses.services.csv_utils import iter_export_transactions
 from expenses.services.durable_purchases import DurablePurchaseService
 from expenses.services.tags import TagService
 from expenses.services.transactions import (
@@ -131,11 +131,7 @@ def _resolve_bulk_transactions(
             )
         stmt = (
             select(Transaction)
-            .options(
-                joinedload(Transaction.category),
-                joinedload(Transaction.tags),
-                joinedload(Transaction.attachments),
-            )
+            .options(joinedload(Transaction.tags))
             .where(
                 Transaction.user_id == user_id,
                 Transaction.id.in_(requested_ids),
@@ -699,13 +695,12 @@ def api_export_transactions_csv(request: Request, db: Session = Depends(get_db))
     user_id = _require_current_user_id(request, db)
     period = period_from_request(request)
     filters = filters_from_request(request)
-    transactions = TransactionService(db, user_id=user_id).all_for_period(
+    transactions = TransactionService(db, user_id=user_id).iter_for_export(
         period, filters
     )
-    csv_text = CSVService(db, user_id=user_id).export(transactions)
     filename = f"transactions_{period.start}_{period.end}.csv"
     return StreamingResponse(
-        iter([csv_text]),
+        iter_export_transactions(transactions),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -722,9 +717,9 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
     limit = min(max(limit, 1), 1000)
     offset = (page - 1) * limit
     txn_service = TransactionService(db, user_id=user_id)
-    items = txn_service.list_for_period(period, filters, limit=limit + 1, offset=offset)
-    has_more = len(items) > limit
-    items = items[:limit]
+    items, has_more, total = txn_service.page_for_period(
+        period, filters, limit=limit, offset=offset
+    )
 
     categories = CategoryService(db, user_id=user_id).list_all()
     tags = TagService(db, user_id=user_id).list_filter_options(
@@ -735,7 +730,7 @@ def api_transactions(request: Request, db: Session = Depends(get_db)):
         "page": page,
         "limit": limit,
         "has_more": has_more,
-        "total": txn_service.count_for_period(period, filters),
+        "total": total,
         "period": {
             "slug": period.slug,
             "start": period.start.isoformat(),
@@ -796,15 +791,9 @@ def api_uncategorized_transactions(request: Request, db: Session = Depends(get_d
     uncategorized_ids = _uncategorized_category_ids(db, user_id)
 
     filters.matched_category_ids = uncategorized_ids
-    items = txn_service.list_for_period(
-        period,
-        filters,
-        limit=limit + 1,
-        offset=offset,
+    items, has_more, total = txn_service.page_for_period(
+        period, filters, limit=limit, offset=offset
     )
-    has_more = len(items) > limit
-    items = items[:limit]
-    total = txn_service.count_for_period(period, filters)
 
     categories = CategoryService(db, user_id=user_id).list_all()
     tags = TagService(db, user_id=user_id).list_all()

@@ -64,8 +64,9 @@ struct OverviewValueSection: View {
                 PortfolioRangePicker(selection: rangeSelection)
 
                 if asReturn, let daily, hasReturn(daily) {
-                    returnLead(daily)
-                    returnChart(daily)
+                    let points = returnPoints(daily)
+                    returnLead(daily, benchmarkEnd: points.last?.benchmark)
+                    returnChart(points, name: benchmarkName(daily))
                     returnLegend(daily)
                 } else if asReturn {
                     ChartMessage(text: emptyText, minHeight: chartHeight)
@@ -161,28 +162,36 @@ struct OverviewValueSection: View {
 
     private func valueChart(_ points: [Point], daily: Bool) -> some View {
         let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
+        let dateLabel = AppLanguage.text("Date")
+        let investedLabel = AppLanguage.text("Invested")
+        let valueLabel = AppLanguage.text("Value")
+        let bandLabel = AppLanguage.text("Band")
+        let aboveLabel = AppLanguage.text("Above")
+        let belowLabel = AppLanguage.text("Below")
+        let amountLabel = AppLanguage.text("Amount")
+        let seriesLabel = AppLanguage.text("Series")
         return Chart {
             ForEach(Array(bandPoints(points).enumerated()), id: \.offset) { _, point in
                 AreaMark(
-                    x: .value(AppLanguage.text("Date"), point.date),
-                    yStart: .value(AppLanguage.text("Invested"), point.invested),
-                    yEnd: .value(AppLanguage.text("Value"), max(point.value, point.invested)),
-                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Above"))
+                    x: .value(dateLabel, point.date),
+                    yStart: .value(investedLabel, point.invested),
+                    yEnd: .value(valueLabel, max(point.value, point.invested)),
+                    series: .value(bandLabel, aboveLabel)
                 )
                 .foregroundStyle(aboveColor)
                 .accessibilityHidden(true)
                 AreaMark(
-                    x: .value(AppLanguage.text("Date"), point.date),
-                    yStart: .value(AppLanguage.text("Value"), point.value),
-                    yEnd: .value(AppLanguage.text("Invested"), max(point.value, point.invested)),
-                    series: .value(AppLanguage.text("Band"), AppLanguage.text("Below"))
+                    x: .value(dateLabel, point.date),
+                    yStart: .value(valueLabel, point.value),
+                    yEnd: .value(investedLabel, max(point.value, point.invested)),
+                    series: .value(bandLabel, belowLabel)
                 )
                 .foregroundStyle(belowColor)
                 .accessibilityHidden(true)
             }
             ForEach(points) { point in
                 if let invested = point.investedCents {
-                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), invested), series: .value(AppLanguage.text("Series"), AppLanguage.text("Invested")))
+                    LineMark(x: .value(dateLabel, point.date), y: .value(amountLabel, invested), series: .value(seriesLabel, investedLabel))
                         .interpolationMethod(.stepEnd)
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.25))
@@ -190,23 +199,23 @@ struct OverviewValueSection: View {
                 }
             }
             ForEach(points) { point in
-                LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), point.valueCents), series: .value(AppLanguage.text("Series"), AppLanguage.text("Value")))
+                LineMark(x: .value(dateLabel, point.date), y: .value(amountLabel, point.valueCents), series: .value(seriesLabel, valueLabel))
                     .foregroundStyle(Color.primary)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                     .accessibilityLabel(pointTitle(point.date, daily: daily))
                     .accessibilityValue(accessibilityValue(point))
             }
             if points.count == 1, let point = points.first {
-                PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Amount"), point.valueCents))
+                PointMark(x: .value(dateLabel, point.date), y: .value(amountLabel, point.valueCents))
                     .foregroundStyle(Color.primary)
                     .accessibilityHidden(true)
             }
             if let shown {
-                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
+                RuleMark(x: .value(dateLabel, shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
-                PointMark(x: .value(AppLanguage.text("Date"), shown.date), y: .value(AppLanguage.text("Amount"), shown.valueCents))
+                PointMark(x: .value(dateLabel, shown.date), y: .value(amountLabel, shown.valueCents))
                     .foregroundStyle(Color.primary)
                     .symbolSize(30)
                     .accessibilityHidden(true)
@@ -289,9 +298,8 @@ struct OverviewValueSection: View {
         data.benchmark.map { AppLanguage.text("\(BenchmarkPreset.name($0.instrument)), price") }
     }
 
-    private func returnLead(_ data: PortfolioPerformance) -> some View {
-        let benchmarkEnd = returnPoints(data).last?.benchmark
-        return VStack(alignment: .leading, spacing: Spacing.xxs) {
+    private func returnLead(_ data: PortfolioPerformance, benchmarkEnd: Double?) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
             Group {
                 if let ttwror = data.ttwror {
                     PercentChangeText(ttwror)
@@ -313,18 +321,21 @@ struct OverviewValueSection: View {
         percent.map { AppFormatters.percentChange($0 / 100) } ?? "–"
     }
 
-    private func returnChart(_ data: PortfolioPerformance) -> some View {
-        let points = returnPoints(data)
-        let name = benchmarkName(data)
+    private func returnChart(_ points: [ReturnPoint], name: String?) -> some View {
         let shown = selected.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
+        let dateLabel = AppLanguage.text("Date")
+        let returnLabel = AppLanguage.text("Return")
+        let seriesLabel = AppLanguage.text("Series")
+        let portfolioLabel = AppLanguage.text("Portfolio")
+        let comparisonLabel = AppLanguage.text("Comparison")
         return Chart {
-            RuleMark(y: .value(AppLanguage.text("Return"), 0))
+            RuleMark(y: .value(returnLabel, 0))
                 .foregroundStyle(Color.secondary.opacity(0.5))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 .accessibilityHidden(true)
             ForEach(points) { point in
                 if let portfolio = point.portfolio {
-                    LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), portfolio), series: .value(AppLanguage.text("Series"), AppLanguage.text("Portfolio")))
+                    LineMark(x: .value(dateLabel, point.date), y: .value(returnLabel, portfolio), series: .value(seriesLabel, portfolioLabel))
                         .foregroundStyle(Color.primary)
                         .lineStyle(StrokeStyle(lineWidth: 2))
                         .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), time-weighted return")
@@ -334,7 +345,7 @@ struct OverviewValueSection: View {
             if let name {
                 ForEach(points) { point in
                     if let benchmark = point.benchmark {
-                        LineMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), benchmark), series: .value(AppLanguage.text("Series"), AppLanguage.text("Comparison")))
+                        LineMark(x: .value(dateLabel, point.date), y: .value(returnLabel, benchmark), series: .value(seriesLabel, comparisonLabel))
                             .foregroundStyle(benchmarkColor)
                             .lineStyle(StrokeStyle(lineWidth: 1.5))
                             .accessibilityLabel("\(AppFormatters.portfolioDate(point.date)), \(name)")
@@ -344,18 +355,18 @@ struct OverviewValueSection: View {
             }
             if points.count == 1, let point = points.first {
                 if let portfolio = point.portfolio {
-                    PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), portfolio))
+                    PointMark(x: .value(dateLabel, point.date), y: .value(returnLabel, portfolio))
                         .foregroundStyle(Color.primary)
                         .accessibilityHidden(true)
                 }
                 if name != nil, let benchmark = point.benchmark {
-                    PointMark(x: .value(AppLanguage.text("Date"), point.date), y: .value(AppLanguage.text("Return"), benchmark))
+                    PointMark(x: .value(dateLabel, point.date), y: .value(returnLabel, benchmark))
                         .foregroundStyle(benchmarkColor)
                         .accessibilityHidden(true)
                 }
             }
             if let shown {
-                RuleMark(x: .value(AppLanguage.text("Date"), shown.date))
+                RuleMark(x: .value(dateLabel, shown.date))
                     .foregroundStyle(Color.secondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)

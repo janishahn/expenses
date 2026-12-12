@@ -123,21 +123,24 @@ class DurablePurchaseService:
         excluded_tag_ids: tuple[int, ...] = (),
     ) -> list[DurablePurchaseItem]:
         current_day = today or local_today()
+        expense = select(Transaction.id).where(
+            Transaction.id == DurablePurchase.transaction_id,
+            Transaction.user_id == self.user_id,
+            Transaction.deleted_at.is_(None),
+            Transaction.type == TransactionType.expense,
+        )
+        expense = _apply_transaction_tag_scope(
+            expense,
+            Transaction,
+            tag_ids=list(tag_ids),
+            excluded_tag_ids=excluded_tag_ids,
+        )
         stmt = (
             select(DurablePurchase)
             .options(
                 joinedload(DurablePurchase.transaction).joinedload(Transaction.category)
             )
-            .join(Transaction, DurablePurchase.transaction_id == Transaction.id)
-            .where(
-                DurablePurchase.user_id == self.user_id,
-                Transaction.user_id == self.user_id,
-                Transaction.deleted_at.is_(None),
-                Transaction.type == TransactionType.expense,
-            )
-        )
-        stmt = _apply_transaction_tag_scope(
-            stmt, Transaction, tag_ids=list(tag_ids), excluded_tag_ids=excluded_tag_ids
+            .where(DurablePurchase.user_id == self.user_id, expense.exists())
         )
         rows = self.session.scalars(stmt).all()
         TransactionService(self.session, self.user_id).hydrate_reimbursement_totals(

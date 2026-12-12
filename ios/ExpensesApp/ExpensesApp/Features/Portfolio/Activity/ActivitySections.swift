@@ -35,22 +35,26 @@ struct ActivityLedger {
     }
 
     func shown(_ filter: PortfolioActivityFilter) -> (bookings: [PortfolioTransaction], items: [ActivityItem]) {
+        var filter = filter
+        filter.query = filter.query.trimmingCharacters(in: .whitespaces)
         let shownBookings = bookings.filter { matches($0, filter) }
         let shownEntries = entries.filter { matches($0, filter) }
+        let bySnapshot = Dictionary(grouping: shownEntries, by: \.snapshotID)
         let shownSnapshots = snapshots.filter { snapshot in
-            shownEntries.contains { $0.snapshotID == snapshot.id }
+            bySnapshot[snapshot.id] != nil
                 || (matches(snapshot, filter)
                     && (filter.instrumentID == nil || snapshot.positions.contains { $0.instrument.id == filter.instrumentID }))
         }
-        return (shownBookings, activityItems(shownBookings, entries: shownEntries, snapshots: shownSnapshots))
+        return (shownBookings, activityItems(shownBookings, entries: shownEntries, snapshots: shownSnapshots, bySnapshot: bySnapshot))
     }
 
     func missing(_ filter: PortfolioActivityFilter) -> [PortfolioDerivedEntry] {
         let paper = Set(depots.filter(\.isPaper).map(\.id))
+        let query = filter.query.trimmingCharacters(in: .whitespaces)
         return missingBookings(entries)
             .filter { entry in filter.depotID.map { entry.accountID == $0 } ?? !paper.contains(entry.accountID) }
             .filter { filter.instrumentID == nil || $0.instrument.id == filter.instrumentID }
-            .filter { Self.contains(filter.query, in: [$0.instrument.displayName, $0.instrument.isin]) }
+            .filter { Self.contains(query, in: [$0.instrument.displayName, $0.instrument.isin]) }
             .sorted { $0.occurredOn < $1.occurredOn }
     }
 
@@ -89,15 +93,15 @@ struct ActivityLedger {
             + snapshot.positions.flatMap { [$0.instrument.displayName, $0.instrument.isin] })
     }
 
-    private static func contains(_ query: String, in texts: [String]) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        return needle.isEmpty || texts.contains { $0.localizedCaseInsensitiveContains(needle) }
+    private static func contains(_ query: String, in texts: @autoclosure () -> [String]) -> Bool {
+        query.isEmpty || texts().contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     private func activityItems(
         _ bookings: [PortfolioTransaction],
         entries: [PortfolioDerivedEntry],
-        snapshots: [PortfolioSnapshot]
+        snapshots: [PortfolioSnapshot],
+        bySnapshot: [Int?: [PortfolioDerivedEntry]]
     ) -> [ActivityItem] {
         let transfersOut = transfersOut
         func derived(_ entry: PortfolioDerivedEntry) -> ActivityItem {
@@ -107,7 +111,7 @@ struct ActivityLedger {
         let shownSnapshots = Set(snapshots.map(\.id))
         var afterSale: [Int: [PortfolioDerivedEntry]] = [:]
         var dayTops: [[ActivityItem]] = snapshots.map { snapshot in
-            [.snapshot(snapshot)] + entries.filter { $0.snapshotID == snapshot.id }.map(derived)
+            [.snapshot(snapshot)] + (bySnapshot[snapshot.id] ?? []).map(derived)
         }
         for entry in entries {
             if let sale = entry.saleID, shownSales.contains(sale) {

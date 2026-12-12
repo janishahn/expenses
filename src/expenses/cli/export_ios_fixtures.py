@@ -287,6 +287,7 @@ def _capture_all(c: Capture, scratch: Path) -> None:
     c.get("/api/categories", "categories", params=period)
     options = c.get("/api/categories/options", "category_options")
     tags = c.get("/api/tags", "tags", params=period)
+    c.get("/api/tags/options", "tag_options", params={"include_archived": 1})
     c.get(
         "/api/tags/{id}",
         "tag_detail",

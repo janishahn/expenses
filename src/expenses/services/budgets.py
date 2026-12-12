@@ -945,16 +945,6 @@ class BudgetService:
 
     def history(self, months: list[date]) -> list[BudgetHistoryRow]:
         labels = [f"{month.year:04d}-{month.month:02d}" for month in months]
-        budgets: dict[Optional[int], dict[str, int]] = {}
-        spent: dict[str, dict[Optional[int], int]] = {}
-        today = local_today()
-        for label, month in zip(labels, months, strict=True):
-            for row in self.effective_budgets_for_month(month.year, month.month):
-                budgets.setdefault(row.scope_category_id, {})[label] = row.amount_cents
-            spent[label] = self.spent_by_category_for_month(
-                month.year, month.month, through=today
-            )
-
         first_months: dict[Optional[int], str] = {}
         for category_id, starts_on in self.session.execute(
             select(BudgetTemplate.category_id, func.min(BudgetTemplate.starts_on))
@@ -976,6 +966,18 @@ class BudgetService:
         ):
             label = f"{year:04d}-{month:02d}"
             first_months[category_id] = min(first_months.get(category_id, label), label)
+
+        if not first_months:
+            return []
+        budgets: dict[Optional[int], dict[str, int]] = {}
+        spent: dict[str, dict[Optional[int], int]] = {}
+        today = local_today()
+        for label, month in zip(labels, months, strict=True):
+            for row in self.effective_budgets_for_month(month.year, month.month):
+                budgets.setdefault(row.scope_category_id, {})[label] = row.amount_cents
+            spent[label] = self.spent_by_category_for_month(
+                month.year, month.month, through=today
+            )
 
         categories = {
             category.id: category

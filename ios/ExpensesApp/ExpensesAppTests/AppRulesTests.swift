@@ -78,6 +78,9 @@ final class AppRulesTests: XCTestCase {
             (AppFormatters.euros(250, decimals: false), "3\(nbsp)€"),
             (AppFormatters.euros(-250, decimals: false), "\(minus)3\(nbsp)€"),
             (AppFormatters.percent(0.43), "43\(nbsp)%"),
+            (AppFormatters.percent(-0.0432, decimals: 2), "\(minus)4,32\(nbsp)%"),
+            (AppFormatters.percent(0.0432, decimals: 1), "4,3\(nbsp)%"),
+            (AppFormatters.percent(0.0432), "4\(nbsp)%"),
             (AppFormatters.share(0.004), "<1\(nbsp)%"),
             (AppFormatters.percentChange(0.006), "+0,6\(nbsp)%"),
             (AppFormatters.percentChange(-0.012), "\(minus)1,2\(nbsp)%"),
@@ -186,6 +189,7 @@ final class AppRulesTests: XCTestCase {
     func testAPIDatesDecodeInUTCUnlessTheyCarryAZone() throws {
         let rows: [(String, String)] = [
             ("2026-05-17", "2026-05-17T00:00:00Z"),
+            ("2028-02-29", "2028-02-29T00:00:00Z"),
             ("2026-05-17T03:00:00", "2026-05-17T03:00:00Z"),
             ("2026-05-17T03:00:00+02:00", "2026-05-17T01:00:00Z"),
         ]
@@ -195,5 +199,6 @@ final class AppRulesTests: XCTestCase {
             let date = try decoder.decode(Date.self, from: Data("\"\(value)\"".utf8))
             XCTAssertEqual(date, utc.date(from: expected), value)
         }
+        XCTAssertThrowsError(try decoder.decode(Date.self, from: Data(#""2026-5-17X""#.utf8)))
     }
 }

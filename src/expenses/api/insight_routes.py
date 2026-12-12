@@ -117,7 +117,7 @@ def api_insights(
         spread_durables=spread_durables,
     )
     full_month_expenses = _full_month_expenses(series, period, local_today())
-    totals = MetricsService(db, user_id=user_id).kpis(
+    totals = MetricsService(db, user_id=user_id).totals(
         period, tag_ids=tag_ids, excluded_tag_ids=excluded_tag_ids
     )
     if period.slug == "all":
@@ -252,6 +252,7 @@ def api_insights(
             period.start,
             period.end,
             lambda txn: [txn.origin_rule_id.is_not(None)],
+            recurring=True,
             tag_ids=tag_ids,
             excluded_tag_ids=excluded_tag_ids,
         ).get((True,), 0),

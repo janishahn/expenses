@@ -158,18 +158,17 @@ def train_due_users(bind: Engine | Connection) -> None:
         train_user(bind, user_id)
 
 
-def eligible_prediction(
+def _is_uncategorized_expense(session: Session, txn: Transaction) -> bool:
+    if txn.type != TransactionType.expense or txn.origin_rule_id:
+        return False
+    category = session.get(Category, txn.category_id)
+    return category is not None and category.name.lower() == "uncategorized"
+
+
+def _eligible_prediction(
     session: Session, txn: Transaction, model: CategoryModel
 ) -> Prediction | None:
-    if (
-        txn.type != TransactionType.expense
-        or txn.origin_rule_id
-        or not txn.title
-        or not txn.title.strip()
-    ):
-        return None
-    category = session.get(Category, txn.category_id)
-    if category is None or category.name.lower() != "uncategorized":
+    if not txn.title or not txn.title.strip():
         return None
     try:
         prediction = model.predict(
@@ -199,6 +198,8 @@ def eligible_prediction(
 
 
 def apply_prediction(session: Session, txn: Transaction) -> bool:
+    if not _is_uncategorized_expense(session, txn):
+        return False
     preference = session.get(AutoCategorizationPreference, txn.user_id)
     if preference is None or not preference.enabled or not preference.model_json:
         return False
@@ -207,7 +208,7 @@ def apply_prediction(session: Session, txn: Transaction) -> bool:
     except ValueError:
         logger.exception("Local category model is invalid for user %s", txn.user_id)
         return False
-    prediction = eligible_prediction(session, txn, model)
+    prediction = _eligible_prediction(session, txn, model)
     if prediction is None or prediction.confidence < preference.threshold:
         return False
     txn.category = session.get_one(Category, prediction.category_id)
@@ -218,6 +219,8 @@ def apply_prediction(session: Session, txn: Transaction) -> bool:
 def suggestions_for(
     session: Session, user_id: int, transactions: list[Transaction]
 ) -> dict[int, Prediction]:
+    if not transactions:
+        return {}
     preference = session.get(AutoCategorizationPreference, user_id)
     if preference is None or not preference.enabled or preference.trained_at is None:
         return {}
@@ -237,7 +240,9 @@ def suggestions_for(
     model = _model_cache[user_id][1]
     suggestions: dict[int, Prediction] = {}
     for txn in transactions:
-        prediction = eligible_prediction(session, txn, model)
+        if not _is_uncategorized_expense(session, txn):
+            continue
+        prediction = _eligible_prediction(session, txn, model)
         if (
             prediction is not None
             and prediction.category_id != txn.category_suggestion_dismissed_id

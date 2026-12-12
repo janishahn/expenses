@@ -11,7 +11,7 @@ from expenses.core.safe_regex import RegexBudget
 from expenses.db.models import Category, Transaction, TransactionType
 from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
 from expenses.services.common import get_current_user_id
-from expenses.services.csv_utils import export_transactions, parse_csv
+from expenses.services.csv_utils import parse_csv
 from expenses.services.metrics import MetricsService
 from expenses.services.rollups import recompute_monthly_rollup
 from expenses.services.rules import RuleService
@@ -129,6 +129,3 @@ class CSVService:
             metrics._invalidate_period_cache(period)
         self.session.commit()
         return len(preview_rows)
-
-    def export(self, transactions: list[Transaction]) -> str:
-        return export_transactions(transactions)

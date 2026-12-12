@@ -1,5 +1,5 @@
 import { formatLocale, t } from "../i18n/messages"
-import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react"
+import { lazy, memo, Suspense, useCallback, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router-dom"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/ArrowClockwise"
@@ -206,6 +206,74 @@ function recentEntries(chats: AssistantChatSummary[] | undefined): ChatRecentEnt
 function CopyButton({ copied, label, onCopy }: { copied: boolean; label: string; onCopy: () => void }) {
   return <IconButton icon={copied ? CheckIcon : CopyIcon} size="small" label={copied ? t("Copied") : label} onClick={onCopy} />
 }
+
+const ConversationTurn = memo(function ConversationTurn({
+  turn, retryLast, imagesAllowed, busy, copiedKey, handleCopy, categoryColors, decide,
+}: {
+  turn: Turn
+  retryLast?: () => void
+  imagesAllowed: boolean
+  busy: boolean
+  copiedKey: string | null
+  handleCopy: (key: string, content: string) => void
+  categoryColors: ReturnType<typeof useCategoryColors>
+  decide: (id: string, approve: boolean) => void
+}) {
+  const streaming = turn.status === "streaming"
+  const parts = segments(turn.items)
+  if (streaming && parts.length === 0) parts.push({ kind: "activity", key: FIRST_ACTIVITY, items: [] })
+  const answer = answerText(turn.items)
+  const canRetry = retryLast && !changedData(turn.items) && !(turn.images.length > 0 && !imagesAllowed)
+  return (
+    <>
+      <ChatTurn id={`${turn.key}-q`} from="user">
+        <ChatBubble enter={turn.live}>
+          {turn.images.length > 0 ? <ChatImages sources={turn.images.map((image) => image.src)} /> : null}
+          <PrivateText text={turn.userText} />
+        </ChatBubble>
+        <ChatActions>
+          <CopyButton copied={copiedKey === `${turn.key}-q`} label={t("Copy message")} onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
+        </ChatActions>
+      </ChatTurn>
+      <ChatTurn id={turn.key} from="assistant">
+        {parts.map((part, partIndex) =>
+          part.kind === "activity" ? (
+            <ChatActivity key={part.key} items={part.items} working={streaming && partIndex === parts.length - 1} />
+          ) : part.kind === "approval" ? (
+            <ChatApproval
+              key={part.key}
+              item={part.item}
+              enter={turn.live}
+              disabled={busy}
+              categoryColor={categoryColors}
+              onDecide={(approve) => decide(part.item.id, approve)}
+            />
+          ) : (
+            <ChatMarkdown key={part.key} content={part.item.text} animate={turn.live} partial={part.item.state === "streaming"} />
+          )
+        )}
+        {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>{t("Stopped")}</Status> : null}
+        {turn.status === "failed" ? (
+          <Status icon={WarningCircleIcon} tone="bad" wrap>
+            {turn.error ?? SAVED_FAILURE}
+          </Status>
+        ) : null}
+        {!streaming && (answer || canRetry) ? (
+          <ChatActions>
+            {answer ? (
+              <CopyButton copied={copiedKey === turn.key} label={t("Copy response")} onCopy={() => handleCopy(turn.key, answer)} />
+            ) : null}
+            {canRetry && turn.status === "failed" ? (
+              <Button variant="ghost" size="small" icon={ArrowClockwiseIcon} disabled={busy} onClick={retryLast}>{t("Retry")}</Button>
+            ) : canRetry ? (
+              <IconButton icon={ArrowClockwiseIcon} size="small" label={t("Retry")} disabled={busy} onClick={retryLast} />
+            ) : null}
+          </ChatActions>
+        ) : null}
+      </ChatTurn>
+    </>
+  )
+})
 
 function Conversation({
   initialChat,
@@ -493,62 +561,19 @@ function Conversation({
   } else if (empty) {
     body = <ChatRecent chats={recent.slice(0, 5)} onOpen={onOpen} />
   } else {
-    body = turns.map((turn, index) => {
-      const streaming = turn.status === "streaming"
-      const parts = segments(turn.items)
-      if (streaming && parts.length === 0) parts.push({ kind: "activity", key: FIRST_ACTIVITY, items: [] })
-      const answer = answerText(turn.items)
-      const isLast = index === lastIndex
-      const canRetry =
-        isLast && !changedData(turn.items) && !(turn.images.length > 0 && capabilities.data?.images === false)
-      return [
-        <ChatTurn key={`${turn.key}-q`} id={`${turn.key}-q`} from="user">
-          <ChatBubble enter={turn.live}>
-            {turn.images.length > 0 ? <ChatImages sources={turn.images.map((image) => image.src)} /> : null}
-            <PrivateText text={turn.userText} />
-          </ChatBubble>
-          <ChatActions>
-            <CopyButton copied={copiedKey === `${turn.key}-q`} label={t("Copy message")} onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
-          </ChatActions>
-        </ChatTurn>,
-        <ChatTurn key={turn.key} id={turn.key} from="assistant">
-          {parts.map((part, partIndex) =>
-            part.kind === "activity" ? (
-              <ChatActivity key={part.key} items={part.items} working={streaming && partIndex === parts.length - 1} />
-            ) : part.kind === "approval" ? (
-              <ChatApproval
-                key={part.key}
-                item={part.item}
-                enter={turn.live}
-                disabled={busy}
-                categoryColor={categoryColors}
-                onDecide={(approve) => decide(part.item.id, approve)}
-              />
-            ) : (
-              <ChatMarkdown key={part.key} content={part.item.text} animate={turn.live} partial={part.item.state === "streaming"} />
-            )
-          )}
-          {turn.status === "stopped" ? <Status icon={MinusCircleIcon}>{t("Stopped")}</Status> : null}
-          {turn.status === "failed" ? (
-            <Status icon={WarningCircleIcon} tone="bad" wrap>
-              {turn.error ?? SAVED_FAILURE}
-            </Status>
-          ) : null}
-          {!streaming && (answer || canRetry) ? (
-            <ChatActions>
-              {answer ? (
-                <CopyButton copied={copiedKey === turn.key} label={t("Copy response")} onCopy={() => handleCopy(turn.key, answer)} />
-              ) : null}
-              {canRetry && turn.status === "failed" ? (
-                <Button variant="ghost" size="small" icon={ArrowClockwiseIcon} disabled={busy} onClick={retryLast}>{t("Retry")}</Button>
-              ) : canRetry ? (
-                <IconButton icon={ArrowClockwiseIcon} size="small" label={t("Retry")} disabled={busy} onClick={retryLast} />
-              ) : null}
-            </ChatActions>
-          ) : null}
-        </ChatTurn>,
-      ]
-    })
+    body = turns.map((turn, index) => (
+      <ConversationTurn
+        key={turn.key}
+        turn={turn}
+        retryLast={index === lastIndex ? retryLast : undefined}
+        imagesAllowed={capabilities.data?.images !== false}
+        busy={busy}
+        copiedKey={copiedKey}
+        handleCopy={handleCopy}
+        categoryColors={categoryColors}
+        decide={decide}
+      />
+    ))
   }
 
   return (
