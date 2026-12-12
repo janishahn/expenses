@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+### Changed
+- On the web, date pickers show which label opens the menu. The month arrows stay in place and are disabled for ranges that can't be stepped by month. On phones, active transaction filters wrap so their names stay readable.
+- Web charts show the scale for amounts and returns, including small changes. Privacy mode hides the scale values.
+
+### Fixed
+- On iPhone, scrolling back in Assistant chat keeps your place as the keyboard moves. After you send a message, the chat waits for the keyboard to close before positioning your question.
+
 ## [0.11.0] - 2026-12-11
 
 ### Changed
@@ -851,7 +860,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/janishahn/expenses/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/janishahn/expenses/compare/v0.10.7...v0.11.0
 [0.10.7]: https://github.com/janishahn/expenses/compare/v0.10.6...v0.10.7
 [0.10.6]: https://github.com/janishahn/expenses/compare/v0.10.5...v0.10.6
