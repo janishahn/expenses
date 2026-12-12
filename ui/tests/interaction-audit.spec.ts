@@ -17,7 +17,7 @@ test.describe("Desktop interaction audit", () => {
       .click()
     const sheet = page.getByRole("dialog", { name: "More" })
     await expect(sheet).toBeVisible()
-    const lastEntry = sheet.getByRole("menuitem", { name: "Sign out" })
+    const lastEntry = sheet.getByRole("button", { name: "Sign out" })
     await lastEntry.scrollIntoViewIfNeeded()
     await expect(lastEntry).toBeInViewport()
     const sheetBox = await sheet.boundingBox()

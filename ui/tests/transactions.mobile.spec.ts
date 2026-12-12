@@ -152,7 +152,7 @@ test.describe("Transactions Page (mobile)", () => {
     const tabs = page.getByRole("navigation", { name: "Tabs" })
     await expect(tabs).toBeVisible()
     await page.getByRole("button", { name: "More actions" }).tap()
-    await page.getByRole("menuitem", { name: "Select" }).tap()
+    await page.getByRole("button", { name: "Select" }).tap()
 
     const bulk = page.getByRole("toolbar", { name: "Selected rows" })
     await expect(bulk).toBeVisible()
@@ -266,7 +266,7 @@ test.describe("Transactions Page (mobile)", () => {
     await expectNoHorizontalOverflow(page)
 
     await peek.getByRole("button", { name: "More actions" }).tap()
-    await page.getByRole("menuitem", { name: "Track as durable…" }).tap()
+    await page.getByRole("button", { name: "Track as durable…" }).tap()
     await page.getByRole("dialog", { name: "Durable purchase" }).getByRole("button", { name: "Track" }).tap()
     await expect(peek.getByRole("button", { name: /^Durable / })).toBeVisible()
     await expect(peek).toContainText(/Per day\s*0,11\s?€/)
@@ -307,7 +307,7 @@ test.describe("Transactions Page (mobile)", () => {
       .getByRole("complementary", { name: title })
       .getByRole("button", { name: "More actions" })
       .tap()
-    await page.getByRole("menuitem", { name: "Delete" }).tap()
+    await page.getByRole("button", { name: "Delete" }).tap()
     await page
       .getByRole("dialog", { name: "Delete this transaction?" })
       .getByRole("button", { name: "Delete", exact: true })

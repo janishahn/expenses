@@ -36,8 +36,9 @@ test.describe("Portfolio (mobile)", () => {
     await trigger.evaluate((button) => button.scrollIntoView({ block: "start" }))
     await trigger.tap()
     const sheet = page.getByRole("dialog", { name: "Range" })
-    await expect(sheet.getByRole("menuitemcheckbox")).toHaveCount(7)
-    const custom = sheet.getByRole("menuitemcheckbox", { name: "Custom" })
+    await expect(sheet.getByRole("button")).toHaveCount(7)
+    await expectFitsThePhone(page)
+    const custom = sheet.getByRole("button", { name: "Custom" })
     await custom.tap()
     await expect(sheet).toBeHidden()
     const from = page.getByLabel("From", { exact: true })
@@ -48,13 +49,13 @@ test.describe("Portfolio (mobile)", () => {
     await to.fill(isoDaysAgo(2))
     await expect(trigger).toContainText("Custom")
     await trigger.tap()
-    await expect(custom).toBeChecked()
+    await expect(custom).toHaveAttribute("aria-pressed", "true")
     await custom.tap()
     await expect(sheet).toBeHidden()
     await expect(from).toHaveValue(isoDaysAgo(14))
     await expect(to).toHaveValue(isoDaysAgo(2))
     await trigger.tap()
-    await sheet.getByRole("menuitemcheckbox", { name: "1 month" }).tap()
+    await sheet.getByRole("button", { name: "1 month" }).tap()
     await expect(page).toHaveURL(/range=1m/)
     await expect(from).toBeHidden()
   })
@@ -117,10 +118,11 @@ test.describe("Portfolio (mobile)", () => {
       carried_cost_cents: 10_000,
       carried_acquired_on: isoDaysAgo(60),
     })
+    const saleDate = isoDaysAgo(10)
     await createBooking(request, csrfToken, {
       account_id: depot,
       kind: "sell",
-      occurred_on: isoDaysAgo(10),
+      occurred_on: saleDate,
       isin: "DE0005933931",
       quantity_e8: 2e8,
       price_micros: 60_000_000,
@@ -163,7 +165,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("radiogroup", { name: "Range" }).getByRole("radio", { name: "1M" }).click()
     await expect(page).toHaveURL(/range=1m/)
     await page.getByRole("button", { name: /^Sort by Value/ }).click()
-    await page.getByRole("menuitemcheckbox", { name: "1M" }).click()
+    await page.getByRole("button", { name: "1M" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem", { name: holding.instrument.name })).toContainText(
       /[+−]?[\d\s]+,\d\d\s€.*[\d\s]+,\d\d\s€/
     )
@@ -203,7 +205,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("radiogroup", { name: "Chart" }).getByRole("radio", { name: "Return" }).click()
     await expect(page).toHaveURL(/chart=return/)
     await page.getByRole("button", { name: "Compare with…" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Other ISIN…" }).click()
+    await page.getByRole("button", { name: "Other ISIN…" }).click()
     const other = page.getByRole("dialog").filter({ has: page.getByLabel("ISIN") })
     await other.getByRole("button", { name: "Cancel" }).click()
     await expect(other).toHaveCount(0)
@@ -211,14 +213,16 @@ test.describe("Portfolio (mobile)", () => {
     await expect(page.getByRole("region", { name: "Returns" }).getByText("In progress")).toBeVisible()
     await expectFitsThePhone(page)
     await page.getByRole("button", { name: "All depots" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
+    await page.getByRole("button", { name: "Ideas (paper)" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
     await expectFitsThePhone(page)
 
-    await page.goto("/portfolio/activity?year=2026&kind=sell&q=ETF")
+    const saleYear = saleDate.slice(0, 4)
+    await page.goto(`/portfolio/activity?year=${saleYear}&kind=sell&q=DE0005933931`)
     await expect(page.getByRole("searchbox", { name: "Search bookings" })).toBeVisible()
     await expect(page.getByTestId("route-loading")).toHaveCount(0)
-    for (const label of ["2026", "Sell"]) {
+    await expect(page.getByRole("list", { name: "Bookings" }).getByRole("listitem", { name: "DE0005933931" })).toBeVisible()
+    for (const label of [saleYear, "Sell"]) {
       const text = page.getByRole("button", { name: label, exact: true }).getByText(label, { exact: true })
       expect(await text.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
     }

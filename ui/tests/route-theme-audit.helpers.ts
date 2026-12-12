@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test"
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import { ensureElevatedAdmin } from "./auth-helpers"
 import { authenticatedSurfaces } from "./surface-contracts"
 import {
@@ -71,11 +71,11 @@ async function checkSurface(
   theme: AuditTheme,
   name: string,
   path: string,
-  row?: string,
+  ready?: (page: Page) => Locator,
 ) {
   await page.goto(path, { waitUntil: "networkidle" })
   await expect(page.getByRole("main").first()).toBeVisible()
-  if (row) await expect(page.getByRole("listitem", { name: row })).toBeVisible()
+  if (ready) await expect(ready(page)).toBeVisible()
   await expect(page.getByTestId("route-loading")).toHaveCount(0, {
     timeout: 10_000,
   })
@@ -102,14 +102,14 @@ export async function runRouteThemeAudit(
   theme: AuditTheme,
 ) {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme })
-  const checkIsolatedSurface = async (name: string, path: string, row?: string) => {
+  const checkIsolatedSurface = async (name: string, path: string, ready?: (page: Page) => Locator) => {
     const surfacePage = await page.context().newPage()
     await surfacePage.emulateMedia({ reducedMotion: "reduce", colorScheme: theme })
     await surfacePage.addInitScript((selectedTheme) => {
       window.localStorage.setItem("ew.theme.preference", selectedTheme)
     }, theme)
     try {
-      await checkSurface(surfacePage, theme, name, path, row)
+      await checkSurface(surfacePage, theme, name, path, ready)
     } finally {
       await surfacePage.close()
     }
@@ -144,11 +144,11 @@ export async function runRouteThemeAudit(
   const depotName = `Audit depot ${Date.now()}`
   const depotId = await createDepot(request, csrfToken, depotName)
   try {
-    await checkIsolatedSurface("Portfolio", "/portfolio")
+    await checkIsolatedSurface("Portfolio", `/portfolio?depot=${depotId}`, (p) => p.getByRole("radiogroup", { name: "Range" }))
     await checkIsolatedSurface("Portfolio activity", "/portfolio/activity")
     await checkIsolatedSurface("Dividends", "/portfolio/dividends")
     await checkIsolatedSurface("Year summary", "/portfolio/year")
-    await checkIsolatedSurface("Depot settings populated", "/settings/depots", depotName)
+    await checkIsolatedSurface("Depot settings populated", "/settings/depots", (p) => p.getByRole("listitem", { name: depotName }))
   } finally {
     const deleted = await request.delete(`/api/portfolio/accounts/${depotId}`, { headers: { "X-CSRF-Token": csrfToken } })
     expect(deleted.ok()).toBeTruthy()

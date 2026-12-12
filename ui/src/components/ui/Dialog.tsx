@@ -32,7 +32,7 @@ const TOP_GRAB = { touchAction: "none" } as const
 
 function focusReturnTarget() {
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  const menu = active?.matches("[role^='menuitem']") ? active.closest("[role='menu'], [role='dialog']") : null
+  const menu = active?.matches("[role^='menuitem'], [data-sheet-item]") ? active.closest("[role='menu'], [role='dialog']") : null
   const opener = menu?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`) : null
   return opener ?? active
 }
