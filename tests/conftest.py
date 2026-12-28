@@ -1,4 +1,5 @@
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,10 @@ import expenses.app as app_main
 from expenses.api.common import get_db
 from expenses.core.config import get_settings
 from expenses.db.session import Base, _enable_sqlite_pragmas
+
+if os.access("/dev/shm", os.W_OK) and "TMPDIR" not in os.environ:
+    os.environ["TMPDIR"] = "/dev/shm"
+    tempfile.tempdir = None
 
 os.environ["EXPENSES_ENV"] = "test"
 os.environ["EXPENSES_AUTH_PASSWORD_HASH_ITERATIONS"] = "1000"
