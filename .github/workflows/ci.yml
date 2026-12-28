@@ -50,7 +50,9 @@ jobs:
         run: npm ci --prefix ui
 
       - name: Audit Python dependencies
-        run: uv run pip-audit
+        # CVE-2026-137940 is in Pillow's ImageMath, which the app does not use, and has
+        # no fixed release yet. Remove the exception once one is out.
+        run: uv run pip-audit --ignore-vuln CVE-2026-137940
 
       - name: Audit UI dependencies
         # Build-only tools such as vite never ship to the browser.
