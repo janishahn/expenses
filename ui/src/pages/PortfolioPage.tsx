@@ -948,7 +948,7 @@ function WindowFields({ start, end, onChange }: { start: string | null; end: str
         aria-label={t("From")}
         value={start ?? ""}
         max={end ?? today}
-        onChange={(event) => onChange({ from: event.target.value || null, to: end })}
+        onChange={(event) => onChange({ from: event.target.value || null })}
       />
       <TextField
         type="date"
@@ -956,7 +956,7 @@ function WindowFields({ start, end, onChange }: { start: string | null; end: str
         value={end ?? today}
         min={start ?? undefined}
         max={today}
-        onChange={(event) => onChange({ from: start, to: event.target.value && event.target.value < today ? event.target.value : null })}
+        onChange={(event) => onChange({ to: event.target.value && event.target.value < today ? event.target.value : null })}
       />
     </>
   )
@@ -1085,14 +1085,9 @@ function Overview({
   })
   const preferences = usePreferences()
 
-  const setParam = (key: string, next: string | null) => {
-    const params = new URLSearchParams(searchParams)
-    if (next === null) params.delete(key)
-    else params.set(key, next)
-    setSearchParams(params, { replace: true })
-  }
+  const setParam = (key: string, next: string | null) => setParams({ [key]: next })
   const setParams = (changes: Record<string, string | null>) => {
-    const params = new URLSearchParams(searchParams)
+    const params = new URLSearchParams(window.location.search)
     for (const [key, next] of Object.entries(changes)) {
       if (next === null) params.delete(key)
       else params.set(key, next)
@@ -1102,6 +1097,11 @@ function Overview({
   const setRange = (next: ValueRange) => {
     if (next === range) return
     setParams({ range: next, from: next === "custom" ? (start ?? performance.data?.start ?? null) : null, to: null })
+  }
+  const setWindow = (changes: Record<string, string | null>) => {
+    const current = new URLSearchParams(window.location.search)
+    const shown = valueWindow("custom", current.get("from"), current.get("to"))
+    setParams({ from: shown.start, to: shown.end, ...changes })
   }
   const holdingsView: HoldingsView = searchParams.get("holdings") === "closed" ? "closed" : "open"
   const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
@@ -1125,7 +1125,7 @@ function Overview({
     chooseDepot || range === "custom" ? (
       <>
         {chooseDepot ? <DepotScope depots={depots} depotId={depotId} onChange={onDepot} /> : null}
-        {range === "custom" ? <WindowFields start={start} end={end} onChange={setParams} /> : null}
+        {range === "custom" ? <WindowFields start={start} end={end} onChange={setWindow} /> : null}
       </>
     ) : null
   const viewRow = scope || missingNote ? overviewViewRow(scope, missingNote, isDesktop) : undefined
