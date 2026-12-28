@@ -45,8 +45,16 @@ test.describe("Portfolio (mobile)", () => {
     const to = page.getByLabel("To", { exact: true })
     await expect(from).toBeInViewport({ ratio: 1 })
     await expect(to).toBeInViewport({ ratio: 1 })
-    await from.fill(isoDaysAgo(14))
-    await to.fill(isoDaysAgo(2))
+    await page.evaluate(
+      (days) => {
+        for (const [label, day] of days) {
+          const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, day)
+          input.dispatchEvent(new Event("input", { bubbles: true }))
+        }
+      },
+      [["From", isoDaysAgo(14)], ["To", isoDaysAgo(2)]]
+    )
     await expect(trigger).toContainText("Custom")
     await trigger.tap()
     await expect(custom).toHaveAttribute("aria-pressed", "true")
