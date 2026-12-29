@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { assistantTurns, composer, sendQuestion, unique } from "./assistant-journeys"
+import { assistantTurns, composer, sendQuestion, thread, unique, userTurns } from "./assistant-journeys"
 
 test.describe("Assistant (mobile)", () => {
   test("docks the composer above the tab bar and hides the tab bar while typing", async ({ page }) => {
@@ -26,6 +26,53 @@ test.describe("Assistant (mobile)", () => {
 
     await page.goto("/transactions")
     await expect(page.getByRole("button", { name: "Add transaction", exact: true })).toBeVisible()
+  })
+
+  test("keeps the end of the chat in view while a long draft changes, and answers the first tap", async ({ page }) => {
+    const draft = (lines: number) => Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join("\n")
+    const send = page.getByRole("button", { name: "Send" })
+    const toLatest = page.getByRole("button", { name: "Scroll to latest message" })
+    const fromEnd = () => thread(page).evaluate((element) => Math.round(element.scrollHeight - element.clientHeight - element.scrollTop))
+    const typeAndPaint = async (key: string) => {
+      await page.keyboard.press(key)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+
+    await page.goto("/assistant")
+    for (const count of [1, 2, 3]) {
+      await composer(page).fill(draft(12))
+      await send.tap()
+      await expect(userTurns(page)).toHaveCount(count)
+      await expect(send).toBeVisible()
+      await expect
+        .poll(async () => {
+          const question = await userTurns(page).last().boundingBox()
+          const chat = await thread(page).boundingBox()
+          return question && chat ? question.y - chat.y : Infinity
+        })
+        .toBeLessThanOrEqual(21)
+    }
+
+    await page.reload()
+    await expect(assistantTurns(page)).toHaveCount(3)
+    await composer(page).fill(draft(5))
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+    await typeAndPaint("x")
+    expect(await fromEnd()).toBeLessThanOrEqual(1)
+    await typeAndPaint("Shift+Enter")
+    expect(await fromEnd()).toBeLessThanOrEqual(1)
+
+    await thread(page).evaluate((element) => {
+      element.scrollTop -= 300
+    })
+    await expect(toLatest).toBeVisible()
+    const reading = await thread(page).evaluate((element) => element.scrollTop)
+    await typeAndPaint("Shift+Enter")
+    expect(await thread(page).evaluate((element) => element.scrollTop)).toBe(reading)
+
+    await toLatest.tap()
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+    await expect(composer(page)).toBeFocused()
   })
 
   test("fits a long change card to the phone width, lists every row, applies it, and opens the linked transaction", async ({ page }) => {

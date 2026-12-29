@@ -52,7 +52,11 @@ export type ThreadScroll = { to: "end" } | { to: "question"; question: string; a
 
 export type ChatThreadHandle = { scrollToLatest: () => void }
 
-const AnswerReserve = createContext<{ id: string; px: number } | null>(null)
+const THREAD_PADDING = 16
+const TURN_GAP = 24
+const QUESTION_TOP = 20
+
+const AnswerReserve = createContext<{ id: string; questionHeight: number } | null>(null)
 
 export const ChatThread = forwardRef<
   ChatThreadHandle,
@@ -65,7 +69,8 @@ export const ChatThread = forwardRef<
   }
 >(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, children }, ref) {
   const threadRef = useRef<HTMLDivElement>(null)
-  const [reserve, setReserve] = useState<{ id: string; px: number } | null>(null)
+  const seen = useRef<{ width: number; height: number; overflow: number | null }>({ width: 0, height: 0, overflow: null })
+  const [reserve, setReserve] = useState<{ id: string; questionHeight: number } | null>(null)
   const latestOverflow = () => {
     const thread = threadRef.current
     const body = thread?.querySelector("[data-turn-id]:last-of-type > [data-turn-body]")
@@ -73,7 +78,9 @@ export const ChatThread = forwardRef<
     return body.getBoundingClientRect().bottom - thread.getBoundingClientRect().bottom
   }
   const reportLatest = useLatest(() => {
+    const thread = threadRef.current
     const overflow = latestOverflow()
+    if (thread?.clientWidth === seen.current.width && thread.clientHeight === seen.current.height) seen.current.overflow = overflow
     onLatestHiddenChange(overflow !== null && overflow > 48)
   })
   useImperativeHandle(ref, () => ({
@@ -95,12 +102,31 @@ export const ChatThread = forwardRef<
     }
     const question = thread.querySelector<HTMLElement>(`[data-turn-id="${scroll.question}"]`)
     if (!question) return
-    setReserve({ id: scroll.answer, px: Math.max(0, thread.clientHeight - question.offsetHeight - 60) })
+    setReserve({ id: scroll.answer, questionHeight: question.getBoundingClientRect().height })
     window.requestAnimationFrame(() => {
-      const top = question.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 20
+      const top = question.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - QUESTION_TOP
       thread.scrollTo({ top: Math.max(0, top) })
     })
   }, [scroll])
+  useEffect(() => {
+    const thread = threadRef.current
+    if (!thread) return
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = thread
+      if (height === 0) return
+      const before = seen.current
+      const overflow = latestOverflow()
+      const resized = width !== before.width || height !== before.height
+      if (resized && overflow !== null && before.overflow !== null && before.overflow <= 0) {
+        thread.scrollTop += Math.max(0, Math.round(overflow - Math.max(before.overflow, -THREAD_PADDING)))
+      }
+      seen.current = { width, height, overflow: null }
+      reportLatest.current()
+    })
+    observer.observe(thread)
+    if (thread.firstElementChild) observer.observe(thread.firstElementChild)
+    return () => observer.disconnect()
+  }, [reportLatest])
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => reportLatest.current())
     return () => window.cancelAnimationFrame(frame)
@@ -133,7 +159,7 @@ export function ChatTurn({ id, from, children }: { id: string; from: "user" | "a
       data-turn-id={id}
       aria-label={from === "user" ? t("You") : t("Assistant")}
       className={clsx(s.turn, from === "user" && s.turnUser)}
-      style={reserve?.id === id ? { minHeight: reserve.px } : undefined}
+      style={reserve?.id === id ? { minHeight: `calc(100cqh - ${reserve.questionHeight + QUESTION_TOP + TURN_GAP - THREAD_PADDING}px)` } : undefined}
     >
       <div data-turn-body="" className={s.turnBody}>
         {children}
@@ -711,8 +737,11 @@ export const ChatComposer = forwardRef<
   useLayoutEffect(() => {
     const element = inputRef.current
     if (!element) return
+    const form = element.form
+    if (form) form.style.minHeight = `${form.offsetHeight}px`
     element.style.height = "auto"
     element.style.height = `${Math.min(element.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
+    if (form) form.style.minHeight = ""
   }, [value])
 
   const canSend = value.trim().length > 0 && !busy && !disabled
@@ -726,7 +755,13 @@ export const ChatComposer = forwardRef<
     >
       {onScrollToLatest ? (
         <Tooltip label={t("Scroll to latest message")} side="top">
-          <button type="button" aria-label={t("Scroll to latest message")} className={s.toLatest} onClick={onScrollToLatest}>
+          <button
+            type="button"
+            aria-label={t("Scroll to latest message")}
+            className={s.toLatest}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onScrollToLatest}
+          >
             <ArrowDownIcon aria-hidden="true" />
           </button>
         </Tooltip>

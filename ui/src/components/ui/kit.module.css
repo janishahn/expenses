@@ -1098,7 +1098,7 @@
 .formStacked .fl { margin-top: 8px; }
 .formStacked .fl:first-child { margin-top: 0; }
 
-.thread { flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: contain; padding: 16px; scrollbar-gutter: stable both-edges; }
+.thread { container-type: size; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: contain; padding: 16px; scrollbar-gutter: stable both-edges; }
 .threadCol { width: min(680px, 100%); min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .threadTurns { gap: 24px; }
 .turn { min-width: 0; }
