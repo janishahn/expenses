@@ -2311,6 +2311,10 @@ def _apply_edit(
                     "{value} changed since this was proposed.", value=_shown_title(txn)
                 )
             )
+        if row.new_amount_cents is not None and (
+            problem := _below_allocations(session, user_id, txn, row.new_amount_cents)
+        ):
+            raise ActionConflict(problem)
         if row.after.category_id != txn.category_id:
             category = categories.get(row.after.category_id)
             if (
@@ -2333,10 +2337,6 @@ def _apply_edit(
         if row.notes is not None:
             txn.description = row.notes.after
         if row.new_amount_cents is not None:
-            if problem := _below_allocations(
-                session, user_id, txn, row.new_amount_cents
-            ):
-                raise ActionConflict(problem)
             txn.amount_cents = row.new_amount_cents
             months.add((txn.date.year, txn.date.month))
     session.flush()
