@@ -54,27 +54,26 @@ export function AppFrame({
 
   useEffect(() => {
     let pressing = false
-    const onFocusIn = (event: FocusEvent) => {
-      if (!pressing) setTyping(isTextEntry(event.target))
-    }
-    const onFocusOut = (event: FocusEvent) => {
-      if (!pressing) setTyping(isTextEntry(event.relatedTarget))
+    const syncTyping = () => {
+      window.setTimeout(() => {
+        if (!pressing) setTyping(isTextEntry(document.activeElement))
+      }, 0)
     }
     const onPointerDown = () => {
       pressing = true
     }
     const onPointerUp = () => {
       pressing = false
-      window.setTimeout(() => setTyping(isTextEntry(document.activeElement)), 0)
+      syncTyping()
     }
-    document.addEventListener("focusin", onFocusIn)
-    document.addEventListener("focusout", onFocusOut)
+    document.addEventListener("focusin", syncTyping)
+    document.addEventListener("focusout", syncTyping)
     document.addEventListener("pointerdown", onPointerDown, true)
     document.addEventListener("pointerup", onPointerUp, true)
     document.addEventListener("pointercancel", onPointerUp, true)
     return () => {
-      document.removeEventListener("focusin", onFocusIn)
-      document.removeEventListener("focusout", onFocusOut)
+      document.removeEventListener("focusin", syncTyping)
+      document.removeEventListener("focusout", syncTyping)
       document.removeEventListener("pointerdown", onPointerDown, true)
       document.removeEventListener("pointerup", onPointerUp, true)
       document.removeEventListener("pointercancel", onPointerUp, true)
