@@ -34,7 +34,10 @@ from expenses.schemas.transactions import TransactionIn
 from expenses.services.budgets import BudgetService
 from expenses.services.categories import CategoryService
 from expenses.services.reimbursements import ReimbursementService
-from expenses.services.rollups import recompute_monthly_rollup_for_date
+from expenses.services.rollups import (
+    recompute_monthly_rollup,
+    recompute_monthly_rollup_for_date,
+)
 from expenses.services.tags import TagService
 from expenses.services.transactions import TransactionService
 
@@ -167,6 +170,7 @@ class EditRow(BaseModel):
     before: Classification
     after: Classification
     notes: NotesChange | None = None
+    new_amount_cents: int | None = None
 
 
 class EditPlan(BaseModel):
@@ -432,8 +436,28 @@ def _classification(txn: Transaction) -> Classification:
 
 
 def _as_shown(txn: Transaction, row: EditRow) -> bool:
-    return _classification(txn) == row.before and (
-        row.notes is None or txn.description == row.notes.before
+    return (
+        _classification(txn) == row.before
+        and (row.notes is None or txn.description == row.notes.before)
+        and (row.new_amount_cents is None or txn.amount_cents == row.amount_cents)
+    )
+
+
+def _below_allocations(
+    session: Session, user_id: int, txn: Transaction, amount_cents: int
+) -> str | None:
+    service = ReimbursementService(session, user_id)
+    allocated = (
+        service.reimbursed_total_for_expense(txn.id)
+        if txn.type == TransactionType.expense
+        else service.allocated_total_for_reimbursement(txn.id)
+    )
+    if amount_cents >= allocated:
+        return None
+    return translate(
+        "{title} can't go below {amount}, the total of its reimbursement allocations.",
+        title=_shown_title(txn),
+        amount=_eur(allocated),
     )
 
 
@@ -531,6 +555,14 @@ def propose_create(
 def _edit_lines(categories: dict[int, Category], row: EditRow) -> list[str]:
     before, after = row.before, row.after
     lines: list[str] = []
+    if row.new_amount_cents is not None:
+        lines.append(
+            translate(
+                "Amount: {before} → {after}",
+                before=_eur(row.amount_cents),
+                after=_eur(row.new_amount_cents),
+            )
+        )
     if before.category_id != after.category_id:
         lines.append(
             translate(
@@ -579,7 +611,9 @@ def _edit_rows(
             lines=_edit_lines(categories, row),
             category=_category_card(categories[row.after.category_id]),
             date=transactions[row.transaction_id].date,
-            amount_cents=transactions[row.transaction_id].amount_cents,
+            amount_cents=row.amount_cents
+            if row.new_amount_cents is None
+            else row.new_amount_cents,
             income=transactions[row.transaction_id].type == TransactionType.income,
         )
         for row in rows
@@ -593,6 +627,7 @@ class TransactionEdit(BaseModel):
     remove_tags: list[str] = Field(default_factory=list)
     title: str | None = None
     notes: str | None = None
+    amount_cents: int | None = Field(default=None, gt=0, le=MAX_AMOUNT_CENTS)
 
 
 def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Proposal:
@@ -630,9 +665,11 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
             and not removed
             and new_title is None
             and edit.notes is None
+            and edit.amount_cents is None
         ):
             raise InvalidProposal(
-                "no_change", "Say what to change: category, tags, title, or notes."
+                "no_change",
+                "Say what to change: amount, category, tags, title, or notes.",
             )
         for txn in (transactions[txn_id] for txn_id in _unique(edit.transaction_ids)):
             before = _classification(txn)
@@ -653,7 +690,16 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
                 if edit.notes is not None and txn.description != new_notes
                 else None
             )
-            if after != before or notes_change is not None:
+            new_amount = (
+                edit.amount_cents if edit.amount_cents != txn.amount_cents else None
+            )
+            if new_amount is not None and (
+                problem := _below_allocations(
+                    reader.session, reader.user_id, txn, new_amount
+                )
+            ):
+                raise InvalidProposal("below_allocations", problem)
+            if after != before or notes_change is not None or new_amount is not None:
                 rows.append(
                     EditRow(
                         transaction_id=txn.id,
@@ -662,6 +708,7 @@ def propose_edit(reader: AssistantReader, edits: list[TransactionEdit]) -> Propo
                         before=before,
                         after=after,
                         notes=notes_change,
+                        new_amount_cents=new_amount,
                     )
                 )
     if not rows:
@@ -1679,15 +1726,25 @@ def _undo_edit(
         session, user_id, [row.transaction_id for row in inverse.rows]
     )
     safe: list[EditRow] = []
+    blocked: str | None = None
     for row in inverse.rows:
         txn = transactions.get(row.transaction_id)
         if txn is not None and _as_shown(txn, row):
+            if row.new_amount_cents is not None and (
+                problem := _below_allocations(
+                    session, user_id, txn, row.new_amount_cents
+                )
+            ):
+                blocked = problem
+                continue
             safe.append(
                 row.model_copy(
                     update={"date": txn.date, "amount_cents": txn.amount_cents}
                 )
             )
     if not safe:
+        if blocked is not None:
+            raise InvalidProposal("below_allocations", blocked)
         raise InvalidProposal(
             "changed",
             "Those transactions changed since, so there is nothing to undo safely.",
@@ -1847,11 +1904,13 @@ class CreateTransactions(_Change):
 
 class EditTransactions(_Change):
     # ast-grep-ignore: no-docstrings
-    """Change the category, tags, title, or notes of up to 200 transactions. Each
-    edit sets its fields on its transactions; leave out the fields that stay as
+    """Change the amount, category, tags, title, or notes of up to 200 transactions.
+    Each edit sets its fields on its transactions; leave out the fields that stay as
     they are. Use one edit per set of values, so one change can give each transaction its
-    own title or notes. notes replaces all of the notes, so read long notes in full
-    first, and "" removes them. New tag names become new tags."""
+    own amount, title, or notes. amount_cents is the full new amount before
+    reimbursements, in euro cents and always positive. notes replaces all of the
+    notes, so read long notes in full first, and "" removes them. New tag names become
+    new tags."""
 
     kind: Literal["edit_transactions"]
     edits: list[TransactionEdit]
@@ -2237,6 +2296,7 @@ def _apply_edit(
     )
     categories = _categories(session, user_id)
     tags = TagService(session, user_id)
+    months: set[tuple[int, int]] = set()
     for row in plan.rows:
         txn = transactions.get(row.transaction_id)
         if txn is None:
@@ -2251,6 +2311,10 @@ def _apply_edit(
                     "{value} changed since this was proposed.", value=_shown_title(txn)
                 )
             )
+        if row.new_amount_cents is not None and (
+            problem := _below_allocations(session, user_id, txn, row.new_amount_cents)
+        ):
+            raise ActionConflict(problem)
         if row.after.category_id != txn.category_id:
             category = categories.get(row.after.category_id)
             if (
@@ -2272,7 +2336,12 @@ def _apply_edit(
         txn.title = row.after.title
         if row.notes is not None:
             txn.description = row.notes.after
+        if row.new_amount_cents is not None:
+            txn.amount_cents = row.new_amount_cents
+            months.add((txn.date.year, txn.date.month))
     session.flush()
+    for year, month in months:
+        recompute_monthly_rollup(session, user_id, year, month)
     return (
         {"edited": len(plan.rows)},
         EditPlan(
@@ -2286,6 +2355,12 @@ def _apply_edit(
                         else NotesChange(
                             before=row.notes.after, after=row.notes.before
                         ),
+                        "amount_cents": row.amount_cents
+                        if row.new_amount_cents is None
+                        else row.new_amount_cents,
+                        "new_amount_cents": None
+                        if row.new_amount_cents is None
+                        else row.amount_cents,
                     }
                 )
                 for row in plan.rows
