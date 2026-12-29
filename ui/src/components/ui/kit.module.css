@@ -1226,7 +1226,7 @@ button.actHead { cursor: pointer; }
 .cmp textarea::placeholder { color: var(--ink-3); }
 .send {
   position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
-  border-radius: calc(var(--r-card) - 8px); background: var(--primary-bg); color: var(--primary-fg); cursor: pointer;
+  border-radius: var(--r-ctl); background: var(--primary-bg); color: var(--primary-fg); cursor: pointer;
   transition: transform 120ms var(--ease-out);
 }
 .send svg { grid-area: 1 / 1; width: var(--icon-16); height: var(--icon-16); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }

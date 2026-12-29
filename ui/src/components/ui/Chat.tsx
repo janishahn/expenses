@@ -27,8 +27,8 @@ import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { CheckCircleIcon } from "@phosphor-icons/react/CheckCircle"
-import { ImageIcon } from "@phosphor-icons/react/Image"
 import { MinusCircleIcon } from "@phosphor-icons/react/MinusCircle"
+import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { StopIcon } from "@phosphor-icons/react/Stop"
 import { WarningCircleIcon } from "@phosphor-icons/react/WarningCircle"
 import { XIcon } from "@phosphor-icons/react/X"
@@ -819,7 +819,7 @@ export const ChatComposer = forwardRef<
                 event.target.value = ""
               }}
             />
-            <IconButton icon={ImageIcon} label={t("Attach images")} disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
+            <IconButton icon={PlusIcon} label={t("Attach images")} disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
           </>
         ) : null}
         <textarea
