@@ -77,6 +77,7 @@ export const ChatThread = forwardRef<
     settledTop: 0,
   })
   const [reserve, setReserve] = useState<{ id: string; questionHeight: number } | null>(null)
+  const columnWidth = () => threadRef.current?.firstElementChild?.clientWidth ?? 0
   const latestOverflow = () => {
     const thread = threadRef.current
     const body = thread?.querySelector("[data-turn-id]:last-of-type > [data-turn-body]")
@@ -88,7 +89,7 @@ export const ChatThread = forwardRef<
     const overflow = latestOverflow()
     const last = seen.current
     const readingAbove = last.overflow !== null && last.overflow > 0 && thread?.scrollTop === last.settledTop
-    if (thread?.clientWidth === last.width && thread.clientHeight === last.height && !readingAbove) {
+    if (thread?.clientHeight === last.height && columnWidth() === last.width && !readingAbove) {
       seen.current = { ...last, overflow, readerTop: thread.scrollTop, settledTop: thread.scrollTop }
     }
     onLatestHiddenChange(overflow !== null && overflow > 48)
@@ -123,7 +124,8 @@ export const ChatThread = forwardRef<
     const thread = threadRef.current
     if (!thread) return
     const observer = new ResizeObserver(() => {
-      const { clientWidth: width, clientHeight: height } = thread
+      const height = thread.clientHeight
+      const width = columnWidth()
       if (height === 0) return
       const before = seen.current
       const reflowed = width !== before.width
@@ -135,8 +137,13 @@ export const ChatThread = forwardRef<
           thread.scrollTop += Math.max(0, Math.round(overflow - Math.max(before.overflow, -THREAD_PADDING)))
         }
       }
-      const overflow = resized && !reflowed ? before.overflow : null
-      seen.current = { ...before, width, height, overflow, settledTop: thread.scrollTop }
+      seen.current = {
+        width,
+        height,
+        overflow: resized ? before.overflow : null,
+        readerTop: reflowed ? thread.scrollTop : before.readerTop,
+        settledTop: thread.scrollTop,
+      }
       reportLatest.current()
     })
     observer.observe(thread)

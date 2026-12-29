@@ -6,6 +6,7 @@ import {
   editAndUndoJourney,
   sendQuestion,
   stopJourney,
+  thread,
   unique,
   userTurns,
 } from "./assistant-journeys"
@@ -141,6 +142,32 @@ test.describe("Assistant", () => {
 
   test("tags transactions from a card and undoes it", async ({ page }) => {
     await editAndUndoJourney(page)
+  })
+
+  test("keeps the reader's place when the window is maximized and restored", async ({ page }) => {
+    const small = { width: 1150, height: 650 }
+    await page.setViewportSize(small)
+    await page.goto("/assistant")
+    for (const count of [1, 2, 3]) {
+      await sendQuestion(page, Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join("\n"))
+      await expect(userTurns(page)).toHaveCount(count)
+      await expect(page.getByRole("button", { name: "Send" })).toBeVisible()
+    }
+    await page.reload()
+    await expect(assistantTurns(page)).toHaveCount(3)
+    const scrollTop = () => thread(page).evaluate((element) => element.scrollTop)
+    await thread(page).evaluate((element) => {
+      element.scrollTop -= 200
+    })
+    await expect(page.getByRole("button", { name: "Scroll to latest message" })).toBeVisible()
+    const reading = await scrollTop()
+
+    for (const size of [{ width: 1920, height: 1040 }, small]) {
+      await page.setViewportSize(size)
+      await expect.poll(() => page.evaluate(() => window.innerHeight)).toBe(size.height)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    expect(await scrollTop()).toBe(reading)
   })
 
   test("stops an answer mid-stream and follows a running answer after a reload", async ({ page }) => {
