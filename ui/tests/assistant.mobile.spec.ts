@@ -55,6 +55,12 @@ test.describe("Assistant (mobile)", () => {
 
     await page.reload()
     await expect(assistantTurns(page)).toHaveCount(3)
+    const activity = assistantTurns(page).last().locator("button[aria-expanded]").first()
+    for (const open of ["true", "false"]) {
+      await activity.click()
+      await expect(activity).toHaveAttribute("aria-expanded", open)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
     await composer(page).fill(draft(5))
     await expect.poll(fromEnd).toBeLessThanOrEqual(1)
     await typeAndPaint("x")

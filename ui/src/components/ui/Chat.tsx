@@ -126,14 +126,17 @@ export const ChatThread = forwardRef<
       const { clientWidth: width, clientHeight: height } = thread
       if (height === 0) return
       const before = seen.current
-      if ((width !== before.width || height !== before.height) && before.overflow !== null) {
-        if (thread.scrollTop < before.readerTop) thread.scrollTop = before.readerTop
+      const reflowed = width !== before.width
+      const resized = reflowed || height !== before.height
+      if (resized && before.overflow !== null) {
+        if (!reflowed && thread.scrollTop < before.readerTop) thread.scrollTop = before.readerTop
         const overflow = latestOverflow()
         if (overflow !== null && before.overflow <= 0) {
           thread.scrollTop += Math.max(0, Math.round(overflow - Math.max(before.overflow, -THREAD_PADDING)))
         }
       }
-      seen.current = { ...before, width, height, settledTop: thread.scrollTop }
+      const overflow = resized && !reflowed ? before.overflow : null
+      seen.current = { ...before, width, height, overflow, settledTop: thread.scrollTop }
       reportLatest.current()
     })
     observer.observe(thread)
