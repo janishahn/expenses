@@ -39,18 +39,18 @@ test.describe("Assistant (mobile)", () => {
     }
 
     await page.goto("/assistant")
-    for (const count of [1, 2, 3]) {
-      await composer(page).fill(draft(12))
+    for (const [index, lines] of [1, 45, 12].entries()) {
+      await composer(page).fill(draft(lines))
       await send.tap()
-      await expect(userTurns(page)).toHaveCount(count)
+      await expect(userTurns(page)).toHaveCount(index + 1)
       await expect(send).toBeVisible()
-      await expect
-        .poll(async () => {
-          const question = await userTurns(page).last().boundingBox()
-          const chat = await thread(page).boundingBox()
-          return question && chat ? question.y - chat.y : Infinity
-        })
-        .toBeLessThanOrEqual(21)
+      const questionTop = async () => {
+        const question = await userTurns(page).last().boundingBox()
+        const chat = await thread(page).boundingBox()
+        return question && chat ? question.y - chat.y : Infinity
+      }
+      await expect.poll(questionTop).toBeLessThanOrEqual(21)
+      expect(await questionTop()).toBeGreaterThanOrEqual(15)
     }
 
     await page.reload()
@@ -68,6 +68,14 @@ test.describe("Assistant (mobile)", () => {
     await expect(toLatest).toBeVisible()
     const reading = await thread(page).evaluate((element) => element.scrollTop)
     await typeAndPaint("Shift+Enter")
+    expect(await thread(page).evaluate((element) => element.scrollTop)).toBe(reading)
+
+    const size = page.viewportSize() ?? { width: 0, height: 0 }
+    for (const height of [size.height + 400, size.height]) {
+      await page.setViewportSize({ ...size, height })
+      await expect.poll(() => page.evaluate(() => window.innerHeight)).toBe(height)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
     expect(await thread(page).evaluate((element) => element.scrollTop)).toBe(reading)
 
     await toLatest.tap()

@@ -69,7 +69,13 @@ export const ChatThread = forwardRef<
   }
 >(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, children }, ref) {
   const threadRef = useRef<HTMLDivElement>(null)
-  const seen = useRef<{ width: number; height: number; overflow: number | null }>({ width: 0, height: 0, overflow: null })
+  const seen = useRef<{ width: number; height: number; overflow: number | null; readerTop: number; settledTop: number }>({
+    width: 0,
+    height: 0,
+    overflow: null,
+    readerTop: 0,
+    settledTop: 0,
+  })
   const [reserve, setReserve] = useState<{ id: string; questionHeight: number } | null>(null)
   const latestOverflow = () => {
     const thread = threadRef.current
@@ -80,7 +86,11 @@ export const ChatThread = forwardRef<
   const reportLatest = useLatest(() => {
     const thread = threadRef.current
     const overflow = latestOverflow()
-    if (thread?.clientWidth === seen.current.width && thread.clientHeight === seen.current.height) seen.current.overflow = overflow
+    const last = seen.current
+    const readingAbove = last.overflow !== null && last.overflow > 0 && thread?.scrollTop === last.settledTop
+    if (thread?.clientWidth === last.width && thread.clientHeight === last.height && !readingAbove) {
+      seen.current = { ...last, overflow, readerTop: thread.scrollTop, settledTop: thread.scrollTop }
+    }
     onLatestHiddenChange(overflow !== null && overflow > 48)
   })
   useImperativeHandle(ref, () => ({
@@ -102,6 +112,7 @@ export const ChatThread = forwardRef<
     }
     const question = thread.querySelector<HTMLElement>(`[data-turn-id="${scroll.question}"]`)
     if (!question) return
+    seen.current.overflow = null
     setReserve({ id: scroll.answer, questionHeight: question.getBoundingClientRect().height })
     window.requestAnimationFrame(() => {
       const top = question.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - QUESTION_TOP
@@ -115,12 +126,14 @@ export const ChatThread = forwardRef<
       const { clientWidth: width, clientHeight: height } = thread
       if (height === 0) return
       const before = seen.current
-      const overflow = latestOverflow()
-      const resized = width !== before.width || height !== before.height
-      if (resized && overflow !== null && before.overflow !== null && before.overflow <= 0) {
-        thread.scrollTop += Math.max(0, Math.round(overflow - Math.max(before.overflow, -THREAD_PADDING)))
+      if ((width !== before.width || height !== before.height) && before.overflow !== null) {
+        if (thread.scrollTop < before.readerTop) thread.scrollTop = before.readerTop
+        const overflow = latestOverflow()
+        if (overflow !== null && before.overflow <= 0) {
+          thread.scrollTop += Math.max(0, Math.round(overflow - Math.max(before.overflow, -THREAD_PADDING)))
+        }
       }
-      seen.current = { width, height, overflow: null }
+      seen.current = { ...before, width, height, settledTop: thread.scrollTop }
       reportLatest.current()
     })
     observer.observe(thread)
