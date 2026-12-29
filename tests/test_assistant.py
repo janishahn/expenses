@@ -2230,8 +2230,27 @@ def test_assistant_keeps_amounts_at_or_above_their_allocations() -> None:
         _apply_proposal(session, amount(hotel.id, 5_000))
         assert hotel.amount_cents == 5_000
 
+        train = session.get_one(Transaction, ids["train_id"])
         raised = _apply_proposal(session, amount(hotel.id, 8_000))
-        _apply_proposal(session, allocate(6_000))
+        both = _apply_proposal(
+            session,
+            propose_edit(
+                reader,
+                [
+                    TransactionEdit(
+                        transaction_ids=[hotel.id, train.id], amount_cents=9_000
+                    )
+                ],
+            ),
+        )
+        _apply_proposal(session, allocate(8_500))
+        undo = propose_undo(reader, both.id)
+        assert undo.card.meta == "1 transaction changed since and stay as they are"
+        _apply_proposal(session, undo)
+        assert (hotel.amount_cents, train.amount_cents) == (9_000, 5_841)
+
+        hotel.amount_cents = 8_000
+        session.commit()
         with pytest.raises(InvalidProposal) as caught:
             propose_undo(reader, raised.id)
         assert caught.value.status == "below_allocations"

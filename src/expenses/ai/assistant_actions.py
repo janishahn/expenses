@@ -1726,6 +1726,7 @@ def _undo_edit(
         session, user_id, [row.transaction_id for row in inverse.rows]
     )
     safe: list[EditRow] = []
+    blocked: str | None = None
     for row in inverse.rows:
         txn = transactions.get(row.transaction_id)
         if txn is not None and _as_shown(txn, row):
@@ -1734,13 +1735,16 @@ def _undo_edit(
                     session, user_id, txn, row.new_amount_cents
                 )
             ):
-                raise InvalidProposal("below_allocations", problem)
+                blocked = problem
+                continue
             safe.append(
                 row.model_copy(
                     update={"date": txn.date, "amount_cents": txn.amount_cents}
                 )
             )
     if not safe:
+        if blocked is not None:
+            raise InvalidProposal("below_allocations", blocked)
         raise InvalidProposal(
             "changed",
             "Those transactions changed since, so there is nothing to undo safely.",
