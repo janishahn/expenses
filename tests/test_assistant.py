@@ -71,6 +71,7 @@ from expenses.db.models import (
     Category,
     IntervalUnit,
     LLMJob,
+    MonthlyRollup,
     ReceiptAttachment,
     ReceiptItem,
     ReimbursementAllocation,
@@ -2142,6 +2143,98 @@ def test_assistant_changes_untitled_transactions_and_keeps_them_untitled() -> No
         assert untitled.deleted_at is not None
         _apply_proposal(session, propose_undo(reader, trashed.id))
         assert (untitled.deleted_at, untitled.title) == (None, None)
+
+
+def test_assistant_changes_amounts_and_undoes_them() -> None:
+    with make_session() as session:
+        session.add(User(id=1, username="owner", password_hash="unused"))
+        ids = _seed_trip(session)
+        reader = _reader(session)
+        hotel = session.get_one(Transaction, ids["hotel_id"])
+        train = session.get_one(Transaction, ids["train_id"])
+
+        def june_expenses() -> int:
+            return session.scalars(
+                select(MonthlyRollup.expense_cents).where(
+                    MonthlyRollup.year == 2026, MonthlyRollup.month == 6
+                )
+            ).one()
+
+        assert june_expenses() == 17_521
+        proposal = propose_edit(
+            reader,
+            [
+                TransactionEdit(transaction_ids=[hotel.id], amount_cents=123_456),
+                TransactionEdit(
+                    transaction_ids=[train.id], amount_cents=5_000, title="Night train"
+                ),
+            ],
+        )
+        assert [
+            ([line.replace("\xa0", " ") for line in row.lines], row.amount_cents)
+            for row in proposal.card.rows
+        ] == [
+            (["Amount: 116,80 € → 1 234,56 €"], 123_456),
+            (["Amount: 58,41 € → 50,00 €", "Title: Night train"], 5_000),
+        ]
+        assert (hotel.amount_cents, train.amount_cents) == (11_680, 5_841)
+
+        edited = _apply_proposal(session, proposal)
+        assert (hotel.amount_cents, train.amount_cents) == (123_456, 5_000)
+        assert june_expenses() == 128_456
+
+        hotel.amount_cents = 100_000
+        session.commit()
+        undo = propose_undo(reader, edited.id)
+        assert undo.card.meta == "1 transaction changed since and stay as they are"
+        _apply_proposal(session, undo)
+        assert (hotel.amount_cents, train.amount_cents) == (100_000, 5_841)
+        assert train.title == "Train"
+        assert june_expenses() == 105_841
+
+
+def test_assistant_keeps_amounts_at_or_above_their_allocations() -> None:
+    with make_session() as session:
+        session.add(User(id=1, username="owner", password_hash="unused"))
+        ids = _seed_trip(session)
+        reader = _reader(session)
+        hotel = session.get_one(Transaction, ids["hotel_id"])
+
+        def amount(txn_id: int, cents: int):
+            return propose_edit(
+                reader, [TransactionEdit(transaction_ids=[txn_id], amount_cents=cents)]
+            )
+
+        def allocate(cents: int):
+            return propose_allocate(
+                reader,
+                reimbursement_id=ids["refund_id"],
+                expense_ids=[hotel.id],
+                split="amounts",
+                share_percent=0,
+                amounts_cents=[cents],
+            )
+
+        stale = amount(hotel.id, 4_000)
+        _apply_proposal(session, allocate(5_000))
+        with pytest.raises(ActionConflict):
+            _apply_proposal(session, stale)
+        session.rollback()
+
+        for txn_id in (hotel.id, ids["refund_id"]):
+            with pytest.raises(InvalidProposal) as caught:
+                amount(txn_id, 4_999)
+            assert caught.value.status == "below_allocations"
+            assert "50,00\xa0€" in caught.value.message
+
+        _apply_proposal(session, amount(hotel.id, 5_000))
+        assert hotel.amount_cents == 5_000
+
+        raised = _apply_proposal(session, amount(hotel.id, 8_000))
+        _apply_proposal(session, allocate(6_000))
+        with pytest.raises(InvalidProposal) as caught:
+            propose_undo(reader, raised.id)
+        assert caught.value.status == "below_allocations"
 
 
 def test_assistant_trash_approval_can_be_applied_in_another_language() -> None:
