@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-29
+
+### Changed
+- The Assistant can change the amount of existing transactions, alone or together with category, tag, title and notes edits. The approval card shows the old and new amount, and Undo restores the old one unless the transaction was edited since. An amount can't go below its reimbursement allocations. The original amount of a USD transaction stays as it was.
+- On the web, the Assistant's attach button shows a plus instead of an image, as on iPhone, and the send button has rounder corners.
+
+### Fixed
+- On the web, the end of an Assistant chat stays in view while you type a long message, add images or resize the window. On phones, Send and the scroll button work on the first tap.
+- On the web, a custom portfolio date range keeps both dates when you change them in quick succession, and chart tables wider than their card scroll by keyboard.
+
 ## [0.11.2] - 2026-12-12
 
 ### Changed
@@ -869,7 +879,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/janishahn/expenses/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/janishahn/expenses/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/janishahn/expenses/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/janishahn/expenses/compare/v0.10.7...v0.11.0
