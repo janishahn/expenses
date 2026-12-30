@@ -343,7 +343,7 @@ export function RuleProperties({ record, categories }: { record: RuleRecord; cat
 
 export function RuleCost({ rule }: { rule: RecurringRule }) {
   if (rule.type !== "expense") return null
-  const perYear = rule.monthly_equivalent_cents * 12
+  const perYear = rule.yearly_equivalent_cents
   return (
     <PeekSection title={t("Cost")}>
       <PropertyList>
@@ -354,7 +354,7 @@ export function RuleCost({ rule }: { rule: RecurringRule }) {
           <Amount cents={perYear} />
         </Property>
         <Property label={t("5 years")}>
-          <Amount cents={rule.monthly_equivalent_cents * 60} />
+          <Amount cents={rule.five_year_equivalent_cents} />
         </Property>
       </PropertyList>
     </PeekSection>

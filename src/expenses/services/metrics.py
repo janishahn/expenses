@@ -27,19 +27,6 @@ class MetricsService:
     def __init__(self, session: Session, user_id: Optional[int] = None) -> None:
         self.session = session
         self.user_id = user_id or get_current_user_id()
-        self._category_breakdown_cache: dict[str, list[CategoryShare]] = {}
-
-    def _invalidate_period_cache(self, period: Period) -> None:
-        period_base = f"{period.start.isoformat()}_{period.end.isoformat()}"
-
-        for type_suffix in ["expense", "income"]:
-            period_key = f"{period_base}_{type_suffix}"
-            if period_key in self._category_breakdown_cache:
-                del self._category_breakdown_cache[period_key]
-
-        old_key = period_base
-        if old_key in self._category_breakdown_cache:
-            del self._category_breakdown_cache[old_key]
 
     def kpis(
         self,
@@ -459,27 +446,6 @@ class MetricsService:
         if transaction_type is None:
             transaction_type = TransactionType.expense
 
-        type_suffix = transaction_type.value if transaction_type else "expense"
-        category_suffix = (
-            "all"
-            if not category_ids
-            else "cats_" + "_".join(str(i) for i in sorted(set(category_ids)))
-        )
-        tag_suffix = (
-            "all"
-            if not tag_ids
-            else "tags_" + "_".join(str(i) for i in sorted(set(tag_ids)))
-        )
-        excluded_tag_suffix = (
-            "none"
-            if not excluded_tag_ids
-            else "without_" + "_".join(str(i) for i in sorted(set(excluded_tag_ids)))
-        )
-        limit_suffix = "all" if limit is None else str(limit)
-        period_key = f"{period.start.isoformat()}_{period.end.isoformat()}_{type_suffix}_{category_suffix}_{tag_suffix}_{excluded_tag_suffix}_{limit_suffix}"
-        if period_key in self._category_breakdown_cache:
-            return self._category_breakdown_cache[period_key]
-
         if transaction_type == TransactionType.income:
             stmt = (
                 select(
@@ -521,7 +487,6 @@ class MetricsService:
                         "percent": percent,
                     }
                 )
-            self._category_breakdown_cache[period_key] = breakdown
             return breakdown
 
         gross_stmt = (
@@ -615,5 +580,4 @@ class MetricsService:
         for item in breakdown:
             amount = int(item["amount_cents"])
             item["percent"] = (amount / total * 100) if total else 0
-        self._category_breakdown_cache[period_key] = breakdown
         return breakdown

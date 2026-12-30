@@ -7565,6 +7565,8 @@ export interface components {
             end_date: string | null;
             /** Ended */
             ended: boolean;
+            /** Five Year Equivalent Cents */
+            five_year_equivalent_cents: number | null;
             /** Id */
             id: number;
             /** Interval Count */
@@ -7585,6 +7587,8 @@ export interface components {
             /** Skip Weekends */
             skip_weekends: boolean | null;
             type: components["schemas"]["TransactionType"];
+            /** Yearly Equivalent Cents */
+            yearly_equivalent_cents: number | null;
         };
         /** RecurringRuleUpdateIn */
         RecurringRuleUpdateIn: {
@@ -7636,10 +7640,14 @@ export interface components {
             /** Net Monthly */
             net_monthly: number;
             rule_counts: components["schemas"]["RecurringRuleCountsOut"];
+            /** Total Five Year Expenses */
+            total_five_year_expenses: number;
             /** Total Monthly Expenses */
             total_monthly_expenses: number;
             /** Total Monthly Income */
             total_monthly_income: number;
+            /** Total Yearly Expenses */
+            total_yearly_expenses: number;
         };
         /** RecurringToggleIn */
         RecurringToggleIn: {

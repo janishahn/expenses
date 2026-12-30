@@ -101,6 +101,8 @@ class RecurringStatsOut(OutModel):
     total_monthly_income: int
     total_monthly_expenses: int
     net_monthly: int
+    total_yearly_expenses: int
+    total_five_year_expenses: int
     coverage_ratio: float
     expense_breakdown: list[RecurringBreakdownOut]
     income_breakdown: list[RecurringBreakdownOut]
@@ -114,6 +116,8 @@ class RecurringRuleOut(OutModel):
     currency_code: str
     amount_cents: int
     monthly_equivalent_cents: Optional[int] = None
+    yearly_equivalent_cents: Optional[int] = None
+    five_year_equivalent_cents: Optional[int] = None
     category_id: Optional[int] = None
     category: Optional[RecurringRuleCategoryOut] = None
     anchor_date: dt.date

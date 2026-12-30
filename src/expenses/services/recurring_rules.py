@@ -24,6 +24,7 @@ from expenses.services.recurrence import (
     _unshifted_date,
     monthly_equivalent_cents,
     next_date_in_range,
+    projected_cents,
 )
 
 
@@ -36,6 +37,8 @@ class RecurringRuleService:
     class OverviewRule:
         rule: RecurringRule
         monthly_equivalent_cents: int
+        yearly_equivalent_cents: int
+        five_year_equivalent_cents: int
         ended: bool
 
     def __init__(self, session: Session, user_id: Optional[int] = None) -> None:
@@ -121,6 +124,8 @@ class RecurringRuleService:
         today = local_today()
         total_income = 0
         total_expenses = 0
+        total_yearly_expenses = 0
+        total_five_year_expenses = 0
         income_by_category: dict[str, int] = {}
         expense_by_category: dict[str, int] = {}
         income_count = 0
@@ -149,11 +154,19 @@ class RecurringRuleService:
             monthly = monthly_equivalent_cents(
                 amount, rule.interval_unit, rule.interval_count
             )
+            yearly = projected_cents(
+                amount, rule.interval_unit, rule.interval_count, 12
+            )
+            five_year = projected_cents(
+                amount, rule.interval_unit, rule.interval_count, 60
+            )
             ended = self.has_ended(rule, today)
             overview_rules.append(
                 RecurringRuleService.OverviewRule(
                     rule=rule,
                     monthly_equivalent_cents=monthly,
+                    yearly_equivalent_cents=yearly,
+                    five_year_equivalent_cents=five_year,
                     ended=ended,
                 )
             )
@@ -169,6 +182,8 @@ class RecurringRuleService:
                 )
             else:
                 total_expenses += monthly
+                total_yearly_expenses += yearly
+                total_five_year_expenses += five_year
                 expense_count += 1
                 expense_by_category[category_name] = (
                     expense_by_category.get(category_name, 0) + monthly
@@ -197,6 +212,8 @@ class RecurringRuleService:
                 "total_monthly_income": total_income,
                 "total_monthly_expenses": total_expenses,
                 "net_monthly": total_income - total_expenses,
+                "total_yearly_expenses": total_yearly_expenses,
+                "total_five_year_expenses": total_five_year_expenses,
                 "coverage_ratio": coverage_ratio,
                 "expense_breakdown": build_breakdown(
                     expense_by_category, total_expenses

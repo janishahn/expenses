@@ -159,14 +159,14 @@ struct RecurringView: View {
                         Text(expenses.count == 1 ? AppLanguage.text("1 expense rule") : AppLanguage.text("\(expenses.count) expense rules"))
                     }
                     Metric(AppLanguage.text("Per year")) {
-                        AmountText(stats.totalMonthlyExpenses * 12)
+                        AmountText(stats.totalYearlyExpenses)
                     } detail: {
                         EmptyView()
                     }
                 }
                 GridRow {
                     Metric(AppLanguage.text("Over 5 years")) {
-                        AmountText(stats.totalMonthlyExpenses * 60, decimals: false)
+                        AmountText(stats.totalFiveYearExpenses, decimals: false)
                     } detail: {
                         EmptyView()
                     }
@@ -176,7 +176,7 @@ struct RecurringView: View {
         }
         .expensesRowBackground()
 
-        AnnualMixSection(rules: expenses, totalCents: stats.totalMonthlyExpenses * 12)
+        AnnualMixSection(rules: expenses, totalCents: stats.totalYearlyExpenses)
 
         Section {
             ForEach(expenses) { rule in
@@ -189,7 +189,7 @@ struct RecurringView: View {
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(rule.label)
                             HStack(spacing: Spacing.xs) {
-                                AmountText(rule.monthlyEquivalentCents * 12, decimals: false)
+                                AmountText(rule.yearlyEquivalentCents, decimals: false)
                                 Text("per year")
                             }
                             .font(.subheadline)
@@ -252,7 +252,7 @@ private struct AnnualMixSection: View {
     var body: some View {
         let slices = Dictionary(grouping: rules, by: \.categoryID)
             .map { id, rules in
-                let cents = rules.reduce(0) { $0 + $1.monthlyEquivalentCents * 12 }
+                let cents = rules.reduce(0) { $0 + $1.yearlyEquivalentCents }
                 return CategoryShare(
                     id: String(id),
                     categoryID: id,

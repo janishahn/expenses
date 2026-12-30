@@ -24,6 +24,7 @@ from expenses.services.recurrence import (
     RecurringEngine,
     calculate_next_date,
     monthly_equivalent_cents,
+    projected_cents,
 )
 
 
@@ -31,20 +32,24 @@ from expenses.services.recurrence import (
     st.integers(0, MAX_AMOUNT_CENTS),
     st.sampled_from(IntervalUnit),
     st.integers(1, MAX_RECURRING_INTERVAL_COUNT),
+    st.sampled_from([1, 12, 60]),
 )
-@example(100, IntervalUnit.week, 1)
-def test_monthly_equivalent_truncates_only_fractional_cents(amount, unit, count):
+@example(100, IntervalUnit.week, 1, 1)
+@example(10_000, IntervalUnit.year, 1, 12)
+def test_projection_truncates_only_fractional_cents(amount, unit, count, months):
     per_month = {
         IntervalUnit.day: Decimal("30.44"),
         IntervalUnit.week: Decimal("4.35"),
         IntervalUnit.month: Decimal(1),
     }
     expected = (
-        Decimal(amount) / (12 * count)
+        Decimal(amount * months) / (12 * count)
         if unit == IntervalUnit.year
-        else amount * per_month[unit] / count
+        else amount * months * per_month[unit] / count
     )
-    assert monthly_equivalent_cents(amount, unit, count) == int(expected)
+    assert projected_cents(amount, unit, count, months) == int(expected)
+    if months == 1:
+        assert monthly_equivalent_cents(amount, unit, count) == int(expected)
 
 
 def test_recurring_engine_idempotent_posts():

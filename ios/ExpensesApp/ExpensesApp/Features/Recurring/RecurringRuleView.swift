@@ -424,7 +424,7 @@ struct RecurringRuleView: View {
     }
 
     private func cost(_ rule: RecurringRule) -> some View {
-        let perYear = rule.monthlyEquivalentCents * 12
+        let perYear = rule.yearlyEquivalentCents
         return Section("Cost") {
             LabeledContent("Per day") {
                 AmountText(Int((Double(perYear) / 365).rounded()))
@@ -433,7 +433,7 @@ struct RecurringRuleView: View {
                 AmountText(perYear)
             }
             LabeledContent("5 years") {
-                AmountText(rule.monthlyEquivalentCents * 60)
+                AmountText(rule.fiveYearEquivalentCents)
             }
         }
         .expensesRowBackground()
