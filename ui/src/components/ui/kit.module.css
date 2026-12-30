@@ -1408,6 +1408,7 @@ button.actHead { cursor: pointer; }
   .dgName { min-height: 44px; }
   .cmp textarea { margin-block: -8px; padding-block: 13px; }
   .cmpParts textarea { margin-bottom: 0; }
+  .cmpQuote + .cmpQuote { margin-top: 20px; }
   .btn::before { content: ""; position: absolute; inset: -8px 0; }
   .btnSmall::before { inset: -11px 0; }
   .ibSmall::before { inset: -11px; }

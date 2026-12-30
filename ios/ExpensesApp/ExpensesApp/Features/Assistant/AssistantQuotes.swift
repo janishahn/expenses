@@ -118,11 +118,12 @@ struct QuotableText: View {
     var style: UIFont.TextStyle = .body
     var semibold = false
     var secondary = false
+    var face: ((CGFloat) -> UIFont)?
 
     var body: some View {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
-        let font = semibold ? Self.font(base, adding: .traitBold) : base
+        let font = face?(base.pointSize) ?? (semibold ? Self.font(base, adding: .traitBold) : base)
         SelectableText(text: Self.attributed(text, font: font, color: secondary ? .secondaryLabel : .label))
             .alignmentGuide(.firstTextBaseline) { _ in font.ascender }
     }

@@ -17,14 +17,15 @@ export function addQuote(draft: DraftPart[], quote: string): DraftPart[] {
   return [...draft, { id: draft[draft.length - 1].id + 1, quote, text: "" }]
 }
 
-export function removeQuote(draft: DraftPart[], id: number): { draft: DraftPart[]; into: number; caret: number } {
+export function removeQuote(draft: DraftPart[], id: number): { draft: DraftPart[]; into: DraftPart; caret: number } {
   const index = draft.findIndex((part) => part.id === id)
   const before = draft[index - 1]
   const { text } = draft[index]
   const joined = before.text && text ? `${before.text}\n${text}` : before.text + text
+  const into = { ...before, text: joined }
   return {
-    draft: [...draft.slice(0, index - 1), { ...before, text: joined }, ...draft.slice(index + 1)],
-    into: before.id,
+    draft: [...draft.slice(0, index - 1), into, ...draft.slice(index + 1)],
+    into,
     caret: joined.length - text.length,
   }
 }

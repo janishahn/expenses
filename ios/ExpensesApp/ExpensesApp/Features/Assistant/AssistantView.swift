@@ -459,6 +459,7 @@ private struct AssistantComposer: View {
                 ForEach(draft.parts) { part in
                     if let quote = part.quote {
                         quoteRow(quote, of: part)
+                            .padding(.top, followsBareQuote(part) ? Spacing.m : 0)
                     }
                     if part.id != draft.main.id, !part.text.isEmpty || focus == .part(part.id) || openPart == part.id {
                         TextField(part.quote == nil ? "Start of the message" : "Reply to quote", text: draft.text(of: part.id), axis: .vertical)
@@ -482,6 +483,10 @@ private struct AssistantComposer: View {
                 openPart = nil
             }
         }
+    }
+
+    private func followsBareQuote(_ part: AssistantDraft.Part) -> Bool {
+        draft.parts.last { $0.id < part.id }.map { $0.quote != nil && $0.text.isEmpty } ?? false
     }
 
     private func quoteRow(_ quote: String, of part: AssistantDraft.Part) -> some View {
@@ -1447,9 +1452,15 @@ private struct AssistantMarkdownText: View, Equatable {
                 }
         case let .code(text):
             ScrollView(.horizontal) {
-                Text(text)
-                    .font(.subheadline.monospaced())
-                    .padding(Spacing.m)
+                Group {
+                    if quotable && !partial {
+                        QuotableText(text: AttributedString(text), style: .subheadline) { .monospacedSystemFont(ofSize: $0, weight: .regular) }
+                    } else {
+                        Text(text)
+                            .font(.subheadline.monospaced())
+                    }
+                }
+                .padding(Spacing.m)
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
@@ -1458,8 +1469,7 @@ private struct AssistantMarkdownText: View, Equatable {
                 Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.s) {
                     GridRow {
                         ForEach(header.indices, id: \.self) { column in
-                            Text(header[column])
-                                .fontWeight(.medium)
+                            cell(header[column], header: true)
                                 .gridColumnAlignment(trailing[column] ? .trailing : .leading)
                         }
                     }
@@ -1467,7 +1477,7 @@ private struct AssistantMarkdownText: View, Equatable {
                     ForEach(rows.indices, id: \.self) { index in
                         GridRow {
                             ForEach(rows[index].indices, id: \.self) { column in
-                                Text(rows[index][column])
+                                cell(rows[index][column])
                             }
                         }
                     }
@@ -1487,6 +1497,16 @@ private struct AssistantMarkdownText: View, Equatable {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func cell(_ text: AttributedString, header: Bool = false) -> some View {
+        if quotable && !partial {
+            QuotableText(text: text, style: .subheadline) { .monospacedDigitSystemFont(ofSize: $0, weight: header ? .medium : .regular) }
+        } else {
+            Text(text)
+                .fontWeight(header ? .medium : nil)
         }
     }
 

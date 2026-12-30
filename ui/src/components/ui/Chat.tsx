@@ -963,9 +963,12 @@ export const ChatComposer = forwardRef<
   }
   const change = (id: number, text: string) => onDraftChange(draft.map((part) => (part.id === id ? { ...part, text } : part)))
   const remove = (id: number) => {
-    const next = removeQuote(draft, id)
-    caretRef.current = { part: next.into, at: next.caret }
-    onDraftChange(next.draft)
+    const { draft: next, into, caret } = removeQuote(draft, id)
+    const last = next[next.length - 1]
+    const emptyStart = into.quote === null && !into.text
+    caretRef.current = emptyStart ? { part: last.id, at: last.text.length } : { part: into.id, at: caret }
+    setOpenPart(emptyStart || into === last ? null : into.id)
+    onDraftChange(next)
   }
   const reply = (part: DraftPart) => {
     caretRef.current = { part: part.id, at: part.text.length }
