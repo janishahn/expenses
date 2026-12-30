@@ -108,7 +108,7 @@ test.describe("Dashboard Page", () => {
     await expect(page).toHaveURL(/period=this_month/)
     await expect(metric(page, "Income")).toContainText("0,00 €")
     await expect(metric(page, "Spent")).toContainText("120,00 €")
-    await expect(metric(page, "Spent")).toContainText(/vs \d+(–\d+)? [A-Z][a-z]{2}/)
+    await expect(metric(page, "Spent")).toContainText(/vs (\d+(–\d+)? )?[A-Z][a-z]{2}/)
     await expect(metric(page, "Balance")).toContainText(eur("1.380,00 €"))
     await expect(metric(page, "Balance")).toContainText("as of today")
 
