@@ -45,6 +45,13 @@ struct LocalUnlockGate<Content: View>: View {
                         lastProtectedAt = nil
                     }
                 )
+                .allowsHitTesting(offersSignIn)
+                .accessibilityHidden(!offersSignIn)
+                .overlay {
+                    if !offersSignIn {
+                        LockCover()
+                    }
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -83,6 +90,15 @@ struct LocalUnlockGate<Content: View>: View {
         if case .authenticating = unlockState {
             true
         } else {
+            false
+        }
+    }
+
+    private var offersSignIn: Bool {
+        switch unlockState {
+        case .failed, .unavailable:
+            true
+        case .locked, .authenticating, .unlocked:
             false
         }
     }
