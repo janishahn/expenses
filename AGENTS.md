@@ -49,6 +49,16 @@ unnecessary background work.
   assess their visual quality. For substantial layout changes, obtain an independent
   screenshot review from a fresh agent. Try interactions and likely interruptions
   that screenshots cannot capture.
+- When a web change touches typing, scrolling, focus, a sheet, or a dialog, drive
+  the changed flow from start to finish in the built app at phone width in WebKit
+  before the pull request: run its `*.mobile.spec.ts`, or script the steps with
+  Playwright's `webkit` and the iPhone 15 device when no spec covers them. Desktop
+  Chromium does not show a WebKit scroll jump, an input that loses its text, or a
+  tap that needs two tries.
+- When an iOS change touches launch, the app lock, the keyboard, or a running
+  Assistant answer, record these in the simulator: a cold launch, a switch to
+  another app and back while an answer streams, and a keyboard dismissal while
+  the chat scrolls.
 - To build, sign, and install the iOS app on the user's iPhone, run
   `uv run run-ios-device` (`--main` builds the latest `origin/main`). For other
   device builds, pass `-allowProvisioningUpdates` only while the Mac is
