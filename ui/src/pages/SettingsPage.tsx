@@ -654,14 +654,10 @@ function SettingsSectionPage({ section }: { section: string }) {
       current={key}
       actions={SECTION_ACTIONS[key]}
     >
+      {key === "account" ? <ProfileCard /> : null}
       {needsData && isLoading ? <LoadingBody label={t("Loading settings…")} /> : null}
       {needsData && !isLoading && (error || !data) ? <ErrorBody message={t("Unable to load settings.")} /> : null}
-      {key === "account" && data ? (
-        <>
-          <ProfileCard />
-          <IngestTokenCard token={data.ingest_token} />
-        </>
-      ) : null}
+      {key === "account" && data ? <IngestTokenCard token={data.ingest_token} /> : null}
       {key === "appearance" ? (
         <>
           <AppearanceCard />

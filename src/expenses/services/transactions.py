@@ -756,6 +756,7 @@ class TransactionService:
                 Transaction.category_id,
                 func.count(Transaction.id),
                 func.max(Transaction.occurred_at),
+                func.max(Transaction.id),
             )
             .where(
                 Transaction.user_id == self.user_id,
@@ -765,14 +766,15 @@ class TransactionService:
             )
             .group_by(Transaction.title, Transaction.category_id)
         )
-        found: dict[str, tuple[int, datetime, str, int]] = {}
-        for title, category_id, count, latest in rows:
+        found: dict[str, tuple[int, tuple[datetime, int], str, int]] = {}
+        for title, category_id, count, occurred_at, latest_id in rows:
             folded = " ".join(title.casefold().split())
             if f" {words}" not in f" {folded}":
                 continue
             total, newest, shown, category = found.get(
-                folded, (0, datetime.min, title, category_id)
+                folded, (0, (datetime.min, 0), title, category_id)
             )
+            latest = (occurred_at, latest_id)
             if latest >= newest:
                 newest, shown, category = latest, title, category_id
             found[folded] = (total + count, newest, shown, category)

@@ -281,7 +281,8 @@ button named for the record ("Add transaction", "Add budget"). A failed
 create outlines each invalid field, and the footer shows the first error
 beside the buttons.
 
-Closing a create dialog discards the entry at once, without a question.
+Closing a create dialog or the booking dialog discards the entry at once,
+without a question.
 
 Add transaction also shows template chips above the amount and Notes below the
 chips. Once a title is typed, up to three earlier titles that match take the

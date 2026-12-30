@@ -103,6 +103,7 @@ function useTitlePills({
     queryFn: () =>
       apiFetch<components["schemas"]["TitleSuggestionsOut"]>(`/api/transactions/titles?${new URLSearchParams({ type, q: search })}`),
     enabled: open && search.length > 1,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === type ? previous : undefined),
   })
   const typed = title.length > 1 && search.length > 1
   const suggestions = typed ? (data?.titles ?? []).filter((entry) => entry.title !== title || entry.category_id !== categoryId) : []
@@ -220,7 +221,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   const applySuggestion = (suggestion: TitleSuggestion) => {
     setTitle(suggestion.title)
-    if (categories.some((entry) => entry.id === suggestion.category_id)) setCategoryId(suggestion.category_id)
+    setCategoryId(categories.some((entry) => entry.id === suggestion.category_id) ? suggestion.category_id : null)
     setErrors((current) => ({ ...current, title: undefined }))
     if (!amount) window.setTimeout(() => amountRef.current?.focus(), 0)
   }

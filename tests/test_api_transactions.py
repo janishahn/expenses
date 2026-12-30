@@ -223,7 +223,7 @@ def test_title_suggestions_offer_earlier_titles_with_their_latest_category(
             txn_type=txn_type,
         )
 
-    add("market hall", home, 9)
+    add("Market Hall", home, 2)
     add("Market Hall", food, 2)
     add("Flea market", home, 1)
     add("Supermarket", food, 1)
