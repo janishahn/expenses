@@ -3,7 +3,7 @@ import type { components } from "./api-schema"
 
 export type AuthUser = components["schemas"]["AuthUserOut"]
 
-export type AIFeature = "spending_chat" | "transaction_triage" | "rule_mining" | "receipt_items"
+export type AIFeature = "spending_chat" | "chat_titles" | "transaction_triage" | "rule_mining" | "receipt_items"
 
 export type AdminElevationState = "unknown" | "required" | "elevated"
 

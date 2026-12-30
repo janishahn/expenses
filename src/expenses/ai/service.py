@@ -26,6 +26,7 @@ from expenses.ai.client import (
 )
 from expenses.ai.features import Feature, resolve
 from expenses.ai.schemas import (
+    ChatTitleOutput,
     ProductMergesOutput,
     ReceiptReadingOutput,
     RuleMiningOutput,
@@ -65,6 +66,7 @@ from expenses.services.transactions import TransactionService
 
 logger = get_logger("expenses.ai")
 
+CHAT_TITLE_PROMPT = "chat_title_v1"
 TRANSACTION_TRIAGE_PROMPT = "transaction_triage_v2"
 RULE_MINING_PROMPT = "rule_mining_v2"
 RECEIPT_ITEMS_PROMPT = "receipt_items_v3"
@@ -91,6 +93,16 @@ class LLMAssistantService:
         self.session = session
         self.user_id = user_id
         self.runner = runner
+
+    async def chat_title(self, message: str) -> str:
+        output, _ = await self._run_llm(
+            feature="chat_titles",
+            prompt_version=CHAT_TITLE_PROMPT,
+            payload={"message": message},
+            output_type=ChatTitleOutput,
+            keep_trace=False,
+        )
+        return output.title
 
     async def suggest_uncategorized_transaction(
         self, transaction_id: int
@@ -621,6 +633,7 @@ class LLMAssistantService:
         entity_type: str | None = None,
         entity_id: int | None = None,
         images: list[tuple[bytes, str]] | None = None,
+        keep_trace: bool = True,
     ) -> tuple[Any, int]:
         runner = self._runner_for_feature(feature)
         payload_json = _json_dumps(payload)
@@ -638,7 +651,7 @@ class LLMAssistantService:
             input_hash=hashlib.sha256(payload_json.encode("utf-8")).hexdigest(),
             entity_type=entity_type,
             entity_id=entity_id,
-            input_json=payload_json,
+            input_json=payload_json if keep_trace else None,
             created_at=utc_now(),
             started_at=utc_now(),
         )
@@ -700,7 +713,7 @@ class LLMAssistantService:
             )
             raise
         job.status = "completed"
-        job.output_json = output.model_dump_json()
+        job.output_json = output.model_dump_json() if keep_trace else None
         job.finished_at = utc_now()
         job.duration_ms = int((perf_counter() - start) * 1000)
         self.session.commit()

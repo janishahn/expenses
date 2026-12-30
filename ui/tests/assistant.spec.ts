@@ -68,14 +68,14 @@ test.describe("Assistant", () => {
     await expect(userTurns(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/assistant$/)
     const recent = page.getByRole("region", { name: "Recent chats" })
-    await expect(recent.getByRole("button").filter({ hasText: question })).toContainText("Today")
-    await recent.getByRole("button").filter({ hasText: question }).click()
+    await expect(recent.getByRole("button").filter({ hasText: `Title for ${question}` })).toContainText("Today")
+    await recent.getByRole("button").filter({ hasText: `Title for ${question}` }).click()
     await expect(assistantTurns(page).last()).toContainText("You spent 1 234,56 € in May.")
 
     const chatId = chatIdFrom(page)
     await page.getByRole("button", { name: "New chat" }).click()
     await page.getByRole("button", { name: "Recent chats" }).click()
-    await page.getByRole("menuitem").filter({ hasText: question }).click()
+    await page.getByRole("menuitem").filter({ hasText: `Title for ${question}` }).click()
     await expect(userTurns(page).last()).toContainText(question)
     expect(chatIdFrom(page)).toBe(chatId)
 

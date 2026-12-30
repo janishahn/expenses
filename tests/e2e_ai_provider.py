@@ -356,33 +356,13 @@ class Handler(BaseHTTPRequestHandler):
         messages = body["messages"]
         width = None if body.get("stream") else _image_width(messages)
         if width is not None:
-            reading = NOT_A_RECEIPT if width == 2 else RECEIPT
-            self._json(
-                200,
-                {
-                    "id": "chatcmpl-e2e",
-                    "object": "chat.completion",
-                    "created": 0,
-                    "model": body["model"],
-                    "choices": [
-                        {
-                            "index": 0,
-                            "message": {
-                                "role": "assistant",
-                                "content": json.dumps(reading),
-                            },
-                            "finish_reason": "stop",
-                        }
-                    ],
-                    "usage": {
-                        "prompt_tokens": 900,
-                        "completion_tokens": 120,
-                        "total_tokens": 1020,
-                    },
-                },
-            )
+            self._complete(body["model"], NOT_A_RECEIPT if width == 2 else RECEIPT)
             return
         question = next(m for m in reversed(messages) if m["role"] == "user")["content"]
+        if isinstance(question, str) and '"prompt_version": "chat_title' in question:
+            message = json.loads(question)["payload"]["message"]
+            self._complete(body["model"], {"title": f"Title for {message}"})
+            return
         if isinstance(question, str) and "fail once" in question.lower():
             with _lock:
                 first = question not in _failed_once
@@ -411,6 +391,32 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             return
+
+    def _complete(self, model: str, output: dict) -> None:
+        self._json(
+            200,
+            {
+                "id": "chatcmpl-e2e",
+                "object": "chat.completion",
+                "created": 0,
+                "model": model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(output),
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 900,
+                    "completion_tokens": 120,
+                    "total_tokens": 1020,
+                },
+            },
+        )
 
     def _json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload).encode()

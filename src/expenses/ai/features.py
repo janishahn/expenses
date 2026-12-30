@@ -12,9 +12,12 @@ from expenses.core.localization import translate
 from expenses.core.response_model import OutModel
 from expenses.db.models import AIFeatureSetting, AIThinking
 
-Feature = Literal["spending_chat", "transaction_triage", "rule_mining", "receipt_items"]
+Feature = Literal[
+    "spending_chat", "chat_titles", "transaction_triage", "rule_mining", "receipt_items"
+]
 FEATURE_NAMES: dict[Feature, str] = {
     "spending_chat": "Assistant",
+    "chat_titles": "Chat titles",
     "transaction_triage": "Categorization suggestions",
     "rule_mining": "Rule suggestions",
     "receipt_items": "Receipt items",

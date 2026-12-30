@@ -3296,7 +3296,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "spending_chat" | "transaction_triage" | "rule_mining" | "receipt_items";
+            id: "spending_chat" | "chat_titles" | "transaction_triage" | "rule_mining" | "receipt_items";
             /**
              * Model
              * @default
@@ -3489,7 +3489,7 @@ export interface components {
              * Feature
              * @enum {string}
              */
-            feature: "spending_chat" | "transaction_triage" | "rule_mining" | "receipt_items";
+            feature: "spending_chat" | "chat_titles" | "transaction_triage" | "rule_mining" | "receipt_items";
             /** Input Tokens */
             input_tokens: number;
             /** Model */
@@ -8717,7 +8717,7 @@ export interface operations {
         parameters: {
             query?: {
                 period?: "week" | "month" | "all";
-                feature?: ("spending_chat" | "transaction_triage" | "rule_mining" | "receipt_items") | null;
+                feature?: ("spending_chat" | "chat_titles" | "transaction_triage" | "rule_mining" | "receipt_items") | null;
                 backend?: string | null;
                 model?: string | null;
                 chats?: number;
