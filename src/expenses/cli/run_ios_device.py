@@ -1,15 +1,19 @@
 import argparse
+import fcntl
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_DIR = Path("ios") / "ExpensesApp"
 SCHEME = "ExpensesApp"
+CACHE_DIR = Path.home() / "Library" / "Caches" / "expenses-ios"
 
 
 class Device(NamedTuple):
@@ -139,16 +143,49 @@ def _run(label: str, command: list[str], failure_hint: str = "") -> None:
         raise SystemExit(f"{label} failed.{failure_hint}")
 
 
+@contextmanager
+def _build_lock() -> Generator[None]:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with (CACHE_DIR / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Waiting for another run-ios-device to finish...", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _sync_sources(checkout: Path) -> Path:
+    source = CACHE_DIR / "source"
+    source.mkdir(exist_ok=True)
+    subprocess.run(
+        [
+            "rsync",
+            "--recursive",
+            "--links",
+            "--perms",
+            "--checksum",
+            "--delete",
+            "--exclude=Local.xcconfig",
+            "--exclude=xcuserdata",
+            str(checkout / "ios"),
+            str(source),
+        ],
+        check=True,
+    )
+    return source
+
+
 def _install(
     checkout: Path,
-    derived_data: Path | None,
     configuration: str,
     device: Device,
     launch: bool,
 ) -> None:
+    source = _sync_sources(checkout)
     xcodebuild_args = [
         "-project",
-        str(checkout / APP_DIR / "ExpensesApp.xcodeproj"),
+        str(source / APP_DIR / "ExpensesApp.xcodeproj"),
         "-scheme",
         SCHEME,
         "-configuration",
@@ -157,9 +194,10 @@ def _install(
         "generic/platform=iOS",
         "-xcconfig",
         str(_local_signing_config()),
+        "-derivedDataPath",
+        str(CACHE_DIR / "DerivedData"),
+        "SWIFT_COMPILATION_MODE=singlefile",
     ]
-    if derived_data is not None:
-        xcodebuild_args += ["-derivedDataPath", str(derived_data)]
 
     settings = _build_settings(xcodebuild_args)
     app_path = Path(settings["TARGET_BUILD_DIR"]) / settings["WRAPPER_NAME"]
@@ -241,7 +279,8 @@ def main() -> int:
     print(f"Target device: {device.name} ({device.udid})")
 
     if not args.main:
-        _install(REPO_ROOT, None, args.configuration, device, not args.no_launch)
+        with _build_lock():
+            _install(REPO_ROOT, args.configuration, device, not args.no_launch)
         return 0
 
     _run(
@@ -264,13 +303,8 @@ def main() -> int:
         ],
     )
     try:
-        _install(
-            checkout,
-            tmp_dir / "DerivedData",
-            args.configuration,
-            device,
-            not args.no_launch,
-        )
+        with _build_lock():
+            _install(checkout, args.configuration, device, not args.no_launch)
     finally:
         subprocess.run(
             [
