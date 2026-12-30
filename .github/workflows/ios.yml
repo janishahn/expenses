@@ -99,3 +99,16 @@ jobs:
           -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}"
           -derivedDataPath ios/DerivedData
           -quiet
+          -resultBundlePath "$RUNNER_TEMP/ios-tests.xcresult"
+
+      - name: Print test failures
+        if: ${{ failure() && steps.changes.outputs.relevant == 'true' }}
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ios-tests.xcresult"
+
+      - name: Upload test results
+        if: ${{ failure() && steps.changes.outputs.relevant == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-tests.xcresult
+          retention-days: 7
