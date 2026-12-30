@@ -18,6 +18,27 @@ final class APIContractTests: XCTestCase {
         XCTAssertNotEqual(message, String(decoding: data, as: UTF8.self))
     }
 
+    private static func amountFieldsReadTheImportCentsOrReject(_ data: Data) throws {
+        struct Row: Decodable {
+            let text: String
+            let cents: Int?
+        }
+        let fields: [(String, (String) -> Int?)] = [
+            ("parseAmountCents", AppFormatters.parseAmountCents),
+            ("parseSignedAmountCents", AppFormatters.parseSignedAmountCents),
+            ("parseScaled", { AppFormatters.parseScaled($0, places: 2) }),
+            ("bookingCents", bookingCents),
+            ("bookingSignedCents", bookingSignedCents),
+        ]
+        for row in try JSONDecoder().decode([Row].self, from: data) {
+            for (name, read) in fields {
+                if let cents = read(row.text) {
+                    XCTAssertEqual(cents, row.cents, "\(name) read \(row.text)")
+                }
+            }
+        }
+    }
+
     private static let checks: [String: (Data) throws -> Void] = [
         "accept_bank_row_suggestion": decodes(BankRowActionResponse.self),
         "accept_bank_row_suggestions": decodes(BankAcceptSuggestionsResponse.self),
@@ -29,6 +50,7 @@ final class APIContractTests: XCTestCase {
         "admin_system_health": decodes(AdminSystemHealth.self),
         "ai_usage": decodes(AIUsage.self),
         "ai_usage_chat": decodes(AIUsageChatDetail.self),
+        "amount_inputs": amountFieldsReadTheImportCentsOrReject,
         "api_error_setup_done": readsErrorMessage,
         "api_error_unauthorized": readsErrorMessage,
         "api_error_validation": readsErrorMessage,

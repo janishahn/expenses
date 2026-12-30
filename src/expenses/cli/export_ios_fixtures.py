@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import random
 import re
 import runpy
 import shutil
@@ -62,6 +63,39 @@ STUB_AI_FEATURE = {
     "model": "e2e-large",
     "thinking": "auto",
 }
+
+
+def amount_inputs() -> list[dict[str, Any]]:
+    from expenses.services.csv_utils import parse_amount
+
+    rng = random.Random(1)
+    texts = ["1.234,56", "12,34", "12.34,56", "12,345"]
+    for _ in range(2000):
+        whole, fraction = divmod(rng.randrange(10 ** rng.randrange(1, 9)), 100)
+        text = rng.choice(
+            [
+                f"{whole}.{fraction:02d}",
+                f"{whole},{fraction:02d}",
+                f"{whole:,}.{fraction:02d}",
+                f"{whole:,}".replace(",", ".") + f",{fraction:02d}",
+            ]
+        )
+        for _ in range(rng.randrange(3)):
+            at = rng.randrange(len(text) + 1)
+            text = (
+                text[:at]
+                + rng.choice("0123456789.,  €")
+                + text[at + rng.randrange(2) :]
+            )
+        texts.append(rng.choice(["", "", "-"]) + text)
+    rows = []
+    for text in dict.fromkeys(texts):
+        try:
+            cents = parse_amount(text, allow_negative=True)
+        except ValueError:
+            cents = None
+        rows.append({"text": text, "cents": cents})
+    return rows
 
 
 def ios_api_paths() -> set[str]:
@@ -1138,6 +1172,9 @@ def export_ios_fixtures(output_dir: Path = DEFAULT_OUTPUT_DIR) -> Path:
         with TestClient(app_main.app) as client:
             capture = Capture(client, captured)
             _capture_all(capture, scratch)
+        (captured / "amount_inputs.json").write_text(
+            json.dumps(amount_inputs(), ensure_ascii=False) + "\n", encoding="utf-8"
+        )
 
         ios_paths = ios_api_paths()
         missing = sorted(ios_paths - capture.covered - NO_FIXTURE.keys())

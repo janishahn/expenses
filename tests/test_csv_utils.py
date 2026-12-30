@@ -1,8 +1,12 @@
+import json
+import subprocess
 from datetime import date, datetime
+from pathlib import Path
 
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
+from expenses.cli.export_ios_fixtures import amount_inputs
 from expenses.db.models import Category, Transaction, TransactionType
 from expenses.schemas.common import MAX_AMOUNT_CENTS
 from expenses.services.csv_utils import (
@@ -190,3 +194,43 @@ def test_written_amounts_import_to_the_exact_cent(amounts, noise) -> None:
         return
     assert type(cents) is int
     assert abs(cents) <= MAX_AMOUNT_CENTS
+
+
+def test_web_amount_fields_read_the_import_cents_or_reject() -> None:
+    ui = Path(__file__).resolve().parents[1] / "ui"
+    parser = subprocess.run(
+        [
+            ui / "node_modules/.bin/esbuild",
+            ui / "src/app/amount-input.ts",
+            "--format=esm",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    rows = amount_inputs()
+    read = json.loads(
+        subprocess.run(
+            [
+                "node",
+                "--input-type=module",
+                "--eval",
+                parser
+                + 'import { readFileSync } from "node:fs"\n'
+                + "const texts = JSON.parse(readFileSync(0, 'utf8'))\n"
+                + "console.log(JSON.stringify(texts.map((text) => parseSignedAmountCents(text))))",
+            ],
+            input=json.dumps([row["text"] for row in rows]),
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    web = {row["text"]: cents for row, cents in zip(rows, read, strict=True)}
+
+    assert web["1.234,56"] == 123_456
+    assert {
+        row["text"]: (web[row["text"]], row["cents"])
+        for row in rows
+        if web[row["text"]] not in (None, row["cents"])
+    } == {}
