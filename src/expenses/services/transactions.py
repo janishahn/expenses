@@ -750,13 +750,17 @@ class TransactionService:
         words = " ".join(query.casefold().split())
         if not words:
             return []
-        rows = self.session.execute(
+        newest_first = (Transaction.occurred_at.desc(), Transaction.id.desc())
+        per_title = (
             select(
                 Transaction.title,
                 Transaction.category_id,
-                func.count(Transaction.id),
-                func.max(Transaction.occurred_at),
-                func.max(Transaction.id),
+                Transaction.occurred_at,
+                Transaction.id,
+                func.count().over(partition_by=Transaction.title).label("uses"),
+                func.row_number()
+                .over(partition_by=Transaction.title, order_by=newest_first)
+                .label("position"),
             )
             .where(
                 Transaction.user_id == self.user_id,
@@ -764,20 +768,29 @@ class TransactionService:
                 Transaction.type == type,
                 Transaction.title.isnot(None),
             )
-            .group_by(Transaction.title, Transaction.category_id)
+            .subquery()
+        )
+        rows = self.session.execute(
+            select(
+                per_title.c.title,
+                per_title.c.category_id,
+                per_title.c.uses,
+                per_title.c.occurred_at,
+                per_title.c.id,
+            ).where(per_title.c.position == 1)
         )
         found: dict[str, tuple[int, tuple[datetime, int], str, int]] = {}
-        for title, category_id, count, occurred_at, latest_id in rows:
+        for title, category_id, uses, occurred_at, transaction_id in rows:
             folded = " ".join(title.casefold().split())
             if f" {words}" not in f" {folded}":
                 continue
             total, newest, shown, category = found.get(
                 folded, (0, (datetime.min, 0), title, category_id)
             )
-            latest = (occurred_at, latest_id)
+            latest = (occurred_at, transaction_id)
             if latest >= newest:
                 newest, shown, category = latest, title, category_id
-            found[folded] = (total + count, newest, shown, category)
+            found[folded] = (total + uses, newest, shown, category)
         ranked = sorted(
             found.items(),
             key=lambda entry: (entry[0].startswith(words), *entry[1][:2]),

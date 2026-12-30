@@ -105,7 +105,7 @@ function useTitlePills({
     enabled: open && search.length > 1,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === type ? previous : undefined),
   })
-  const typed = title.length > 1 && search.length > 1
+  const typed = title.length > 1 && search.length > 1 && categories.length > 0
   const suggestions = typed ? (data?.titles ?? []).filter((entry) => entry.title !== title || entry.category_id !== categoryId) : []
   const keepRow = open && (shown || suggestions.length > 0)
   if (keepRow !== shown) setShown(keepRow)

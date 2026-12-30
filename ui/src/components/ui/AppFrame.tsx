@@ -8,7 +8,7 @@ import { ShieldCheckIcon } from "@phosphor-icons/react/ShieldCheck"
 import { SignOutIcon } from "@phosphor-icons/react/SignOut"
 import { TrayIcon } from "@phosphor-icons/react/Tray"
 import { WalletIcon } from "@phosphor-icons/react/Wallet"
-import { Link, useLocation } from "react-router-dom"
+import { matchPath, Link, useLocation } from "react-router-dom"
 import clsx from "clsx"
 import { ConfirmDialogHost } from "./Dialog"
 import { FrameSidebarContext } from "./frame-context"
@@ -230,7 +230,7 @@ export function AppFrame({
             </aside>
             <main className={s.panel}>{children}</main>
           </div>
-          {modules.expenses && ADD_PAGES.includes(pathname) && !new URLSearchParams(search).get("peek") ? (
+          {modules.expenses && ADD_PAGES.some((page) => matchPath(page, pathname)) && !new URLSearchParams(search).get("peek") ? (
             <button type="button" className={s.fab} aria-label={t("Add transaction")} onClick={onAdd}>
               <PlusIcon aria-hidden="true" weight="bold" />
             </button>

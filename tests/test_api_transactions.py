@@ -225,6 +225,8 @@ def test_title_suggestions_offer_earlier_titles_with_their_latest_category(
 
     add("Market Hall", home, 2)
     add("Market Hall", food, 2)
+    add("Market Hall", home, 9)
+    add("market hall", home, 9)
     add("Flea market", home, 1)
     add("Supermarket", food, 1)
     add("Market refund", pay, 1, "income")
