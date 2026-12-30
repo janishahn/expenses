@@ -58,6 +58,87 @@ export async function stopJourney(page: Page) {
   await expect(assistantTurns(page).last()).not.toContainText("Word399")
 }
 
+async function selectInAnswer(page: Page, text: string) {
+  await assistantTurns(page).last().evaluate((answer, passage) => {
+    const walker = document.createTreeWalker(answer.querySelector("[data-quotable]")!, NodeFilter.SHOW_TEXT)
+    const nodes: Text[] = []
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+    const from = nodes.map((node) => node.data).join("").indexOf(passage)
+    if (from < 0) throw new Error(`"${passage}" is not in the answer`)
+    const at = (offset: number, last: boolean): [Text, number] => {
+      let passed = 0
+      for (const node of nodes) {
+        if (last ? offset <= passed + node.length : offset < passed + node.length) return [node, offset - passed]
+        passed += node.length
+      }
+      throw new Error("Offset is past the answer")
+    }
+    document.getSelection()!.setBaseAndExtent(...at(from, false), ...at(from + passage.length, true))
+  }, text)
+}
+
+export async function quoteJourney(page: Page) {
+  const reply = page.getByRole("button", { name: "Reply", exact: true })
+  const quote = async (text: string) => {
+    await selectInAnswer(page, text)
+    await reply.click({ timeout: 5000 })
+    await expect(composer(page)).toBeFocused()
+    await expect(composer(page)).toHaveValue("")
+  }
+  await page.goto("/assistant")
+  await sendQuestion(page, unique("How much did I spend in May?"))
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible()
+  await expect(assistantTurns(page).last().getByText("Rent: 434,56 €")).toBeVisible()
+
+  await composer(page).fill("Two things")
+  await quote("Rent: 434,56 €")
+  await page.keyboard.type("Did this change?")
+  await quote("less than in April")
+  await page.keyboard.type("By how much?")
+  await expect(page.getByRole("textbox", { name: "Start of the message" })).toHaveValue("Two things")
+  const first = page.getByRole("textbox", { name: "Reply to quote 1" })
+  await expect(first).toHaveValue("Did this change?")
+
+  await quote("Groceries")
+  await page.keyboard.press("Backspace")
+  await expect(composer(page)).toHaveValue("By how much?")
+  await expect(composer(page)).toBeFocused()
+  await page.getByRole("button", { name: "Remove quote 1" }).click()
+  const start = page.getByRole("textbox", { name: "Start of the message" })
+  await expect(start).toHaveValue("Two things\nDid this change?")
+  await expect(start).toBeFocused()
+  await start.fill("")
+  await composer(page).focus()
+  await expect(start).toHaveCount(0)
+
+  await quote("Groceries: 800,00 €")
+  await page.keyboard.type("Which shops?")
+  await page.getByRole("button", { name: "Send" }).click()
+  const sent = userTurns(page).last()
+  for (const load of [false, true]) {
+    if (load) await page.reload()
+    await expect(sent.locator("blockquote")).toHaveText(["less than in April", "Groceries: 800,00 €"])
+    await expect(sent).toContainText("By how much?")
+    await expect(sent).toContainText("Which shops?")
+    await expect(composer(page)).toHaveValue("")
+  }
+  await expect
+    .poll(async () => {
+      const chat = (await (await page.request.get(`/api/assistant/chats/${chatIdFrom(page)}`)).json()) as { turns: { user_text: string }[] }
+      return chat.turns[1]?.user_text.replaceAll("\r\n", "\n")
+    })
+    .toBe("> less than in April\n\nBy how much?\n\n> Groceries: 800,00 €\n\nWhich shops?")
+  await expect(sent.locator("blockquote").first()).toHaveJSProperty("textContent", "less than in April")
+
+  await page.evaluate(() => localStorage.setItem("ew.privacy", "on"))
+  await page.reload()
+  await expect(assistantTurns(page).last()).toContainText("less than in April")
+  await selectInAnswer(page, "less than in April")
+  await expect(reply).toBeVisible()
+  await assistantTurns(page).last().evaluate((answer) => document.getSelection()!.selectAllChildren(answer.querySelector("[data-quotable] li")!))
+  await expect(reply).toHaveCount(0)
+}
+
 export async function editAndUndoJourney(page: Page) {
   const token = newToken()
   const csrfToken = await getCsrfToken(page.request)

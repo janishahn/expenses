@@ -11471,6 +11471,16 @@
         }
       }
     },
+    "Remove Quote": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zitat entfernen"
+          }
+        }
+      }
+    },
     "Remove Receipt": {
       "localizations": {
         "de": {
@@ -11667,6 +11677,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags ersetzen bei"
+          }
+        }
+      }
+    },
+    "Reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten"
+          }
+        }
+      }
+    },
+    "Reply to quote": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort auf das Zitat"
           }
         }
       }
@@ -12917,6 +12947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beginn"
+          }
+        }
+      }
+    },
+    "Start of the message": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfang der Nachricht"
           }
         }
       }

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { assistantTurns, composer, sendQuestion, thread, unique, userTurns } from "./assistant-journeys"
+import { assistantTurns, composer, quoteJourney, sendQuestion, thread, unique, userTurns } from "./assistant-journeys"
 
 test.describe("Assistant (mobile)", () => {
   test("docks the composer above the tab bar and hides the tab bar while typing", async ({ page }) => {
@@ -87,6 +87,10 @@ test.describe("Assistant (mobile)", () => {
     await toLatest.tap()
     await expect.poll(fromEnd).toBeLessThanOrEqual(1)
     await expect(composer(page)).toBeFocused()
+  })
+
+  test("quotes passages of an answer and keeps the text under each quote", async ({ page }) => {
+    await quoteJourney(page)
   })
 
   test("fits a long change card to the phone width, lists every row, applies it, and opens the linked transaction", async ({ page }) => {

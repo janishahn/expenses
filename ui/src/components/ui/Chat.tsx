@@ -17,12 +17,14 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from "react"
 import type { Element, ElementContent, Root, RootContent } from "hast"
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown"
 import { Link, useSearchParams } from "react-router-dom"
 import remarkGfm from "remark-gfm"
 import remarkSmartypants from "remark-smartypants"
+import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
 import { ArrowDownIcon } from "@phosphor-icons/react/ArrowDown"
 import { ArrowUpIcon } from "@phosphor-icons/react/ArrowUp"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -34,6 +36,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react/WarningCircle"
 import { XIcon } from "@phosphor-icons/react/X"
 import clsx from "clsx"
 import type { AssistantItem } from "../../app/api-types"
+import { messageParts, quoteText, removeQuote, type DraftPart } from "../../app/chat-quotes"
 import { maskedTextParts, maskTextAmounts, usePrivacy } from "../../app/privacy"
 import { Amount } from "./Amount"
 import { Button, IconButton } from "./Button"
@@ -55,6 +58,7 @@ export type ChatThreadHandle = { scrollToLatest: () => void }
 const THREAD_PADDING = 16
 const TURN_GAP = 24
 const QUESTION_TOP = 20
+const SELECTION_SETTLE_MS = 200
 
 const AnswerReserve = createContext<{ id: string; questionHeight: number } | null>(null)
 
@@ -65,9 +69,10 @@ export const ChatThread = forwardRef<
     announcement: string
     scroll: ThreadScroll | null
     onLatestHiddenChange: (hidden: boolean) => void
+    onReply: (quote: string) => void
     children: ReactNode
   }
->(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, children }, ref) {
+>(function ChatThread({ empty, announcement, scroll, onLatestHiddenChange, onReply, children }, ref) {
   const threadRef = useRef<HTMLDivElement>(null)
   const seen = useRef<{ width: number; height: number; overflow: number | null; readerTop: number; settledTop: number }>({
     width: 0,
@@ -165,7 +170,10 @@ export const ChatThread = forwardRef<
         onScroll={() => reportLatest.current()}
       >
         <AnswerReserve.Provider value={reserve}>
-          <div className={clsx(s.threadCol, !empty && s.threadTurns)}>{children}</div>
+          <div className={clsx(s.threadCol, !empty && s.threadTurns)}>
+            {children}
+            {empty ? null : <ReplyToSelection threadRef={threadRef} onReply={onReply} />}
+          </div>
         </AnswerReserve.Provider>
       </div>
       <div role="status" aria-live="polite" className="sr-only">
@@ -174,6 +182,113 @@ export const ChatThread = forwardRef<
     </>
   )
 })
+
+type SelectedPassage = { quote: string; x: number; top: number; bottom: number }
+
+function selectedPassage(thread: HTMLElement, releaseX: number | null): SelectedPassage | null {
+  const selection = document.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null
+  const range = selection.getRangeAt(0).cloneRange()
+  const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
+  const answer = start?.closest("[data-quotable]")
+  if (!answer || !thread.contains(answer)) return null
+  if (!answer.contains(range.endContainer)) {
+    const rest = range.cloneRange()
+    rest.setStartAfter(answer)
+    if (rest.toString().trim()) return null
+    range.setEnd(answer, answer.childNodes.length)
+  }
+  if (Array.from(answer.getElementsByClassName(s.mask)).some((amount) => range.intersectsNode(amount))) return null
+  const quote = quoteText(selection.toString())
+  const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0)
+  if (!quote || lines.length === 0) return null
+  return {
+    quote,
+    x: releaseX ?? lines[lines.length - 1].right,
+    top: Math.min(...lines.map((line) => line.top)),
+    bottom: Math.max(...lines.map((line) => line.bottom)),
+  }
+}
+
+function ReplyToSelection({ threadRef, onReply }: { threadRef: RefObject<HTMLDivElement | null>; onReply: (quote: string) => void }) {
+  const [passage, setPassage] = useState<SelectedPassage | null>(null)
+  const floatRef = useRef<HTMLDivElement>(null)
+  const pressedRef = useRef(false)
+
+  useEffect(() => {
+    let timer = 0
+    let selecting = false
+    const show = (delay: number, releaseX: number | null) => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setPassage(threadRef.current && selectedPassage(threadRef.current, releaseX)), delay)
+    }
+    const onSelectionChange = () => {
+      if (selecting || pressedRef.current) return
+      if (document.getSelection()?.isCollapsed) setPassage(null)
+      show(SELECTION_SETTLE_MS, null)
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      pressedRef.current = event.target instanceof Node && floatRef.current?.contains(event.target) === true
+      if (pressedRef.current || event.pointerType !== "mouse" || event.button !== 0) return
+      selecting = true
+      window.clearTimeout(timer)
+      setPassage(null)
+    }
+    const onPointerEnd = (event: PointerEvent) => {
+      if (selecting) show(0, event.clientX)
+      selecting = false
+    }
+    const onResize = () => show(SELECTION_SETTLE_MS, null)
+    document.addEventListener("selectionchange", onSelectionChange)
+    document.addEventListener("pointerdown", onPointerDown, true)
+    document.addEventListener("pointerup", onPointerEnd, true)
+    document.addEventListener("pointercancel", onPointerEnd, true)
+    window.addEventListener("resize", onResize)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("selectionchange", onSelectionChange)
+      document.removeEventListener("pointerdown", onPointerDown, true)
+      document.removeEventListener("pointerup", onPointerEnd, true)
+      document.removeEventListener("pointercancel", onPointerEnd, true)
+      window.removeEventListener("resize", onResize)
+    }
+  }, [threadRef])
+
+  useLayoutEffect(() => {
+    const float = floatRef.current
+    const column = float?.parentElement?.getBoundingClientRect()
+    const thread = threadRef.current?.getBoundingClientRect()
+    if (!passage || !float || !column || !thread) return
+    const touch = window.matchMedia("(pointer: coarse)").matches
+    const gap = touch ? 20 : 6
+    const below = passage.bottom + gap
+    const above = passage.top - gap - float.offsetHeight
+    const lowest = thread.bottom - float.offsetHeight - 8
+    const top = below <= lowest ? below : !touch && above >= thread.top ? above : lowest
+    const left = Math.min(Math.max(passage.x - float.offsetWidth / 2, column.left), column.right - float.offsetWidth)
+    float.style.top = `${top - column.top}px`
+    float.style.left = `${left - column.left}px`
+  }, [passage, threadRef])
+
+  if (!passage) return null
+  return (
+    <div ref={floatRef} className={clsx(s.floatLayer, s.replyFloat)}>
+      <Button
+        variant="plain"
+        icon={ArrowBendUpLeftIcon}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          pressedRef.current = false
+          document.getSelection()?.removeAllRanges()
+          setPassage(null)
+          onReply(passage.quote)
+        }}
+      >
+        {t("Reply")}
+      </Button>
+    </div>
+  )
+}
 
 export function ChatTurn({ id, from, children }: { id: string; from: "user" | "assistant"; children: ReactNode }) {
   const reserve = useContext(AnswerReserve)
@@ -226,6 +341,20 @@ export function PrivateText({ text }: { text: string }) {
         )
       )}
     </>
+  )
+}
+
+export function ChatMessage({ text }: { text: string }) {
+  return messageParts(text).map((part, index) =>
+    part.quoted ? (
+      <blockquote key={index} className={s.quote}>
+        <PrivateText text={part.text} />
+      </blockquote>
+    ) : (
+      <div key={index}>
+        <PrivateText text={part.text} />
+      </div>
+    )
   )
 }
 
@@ -379,7 +508,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const [fadeWords] = useState(animate)
   const privacy = usePrivacy()
   return (
-    <div className={clsx(s.md, s.chatMd)}>
+    <div data-quotable={partial ? undefined : ""} className={clsx(s.md, s.chatMd)}>
       <Markdown
         remarkPlugins={REMARK_PLUGINS}
         remarkRehypeOptions={MARKDOWN_FOOTNOTES}
@@ -738,11 +867,65 @@ export function ChatRecentMenu({
 const MAX_COMPOSER_HEIGHT = 160
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
+const ComposerField = forwardRef<
+  HTMLTextAreaElement,
+  {
+    part: DraftPart
+    label: string
+    placeholder?: string
+    onChange: (text: string) => void
+    onRemoveQuote: () => void
+    onSend: () => void
+    onPasteImages: (event: ClipboardEvent<HTMLTextAreaElement>) => void
+    onFocus?: () => void
+    onBlur?: () => void
+  }
+>(function ComposerField({ part, label, placeholder, onChange, onRemoveQuote, onSend, onPasteImages, onFocus, onBlur }, ref) {
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(ref, () => fieldRef.current as HTMLTextAreaElement)
+
+  useLayoutEffect(() => {
+    const element = fieldRef.current
+    if (!element) return
+    const form = element.form
+    if (form) form.style.minHeight = `${form.offsetHeight}px`
+    element.style.height = "auto"
+    element.style.height = `${Math.min(element.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
+    if (form) form.style.minHeight = ""
+  }, [part.text])
+
+  return (
+    <textarea
+      ref={fieldRef}
+      data-part={part.id}
+      aria-label={label}
+      placeholder={placeholder}
+      rows={1}
+      enterKeyHint="send"
+      value={part.text}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
+      onPaste={onPasteImages}
+      onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault()
+          onSend()
+        } else if (event.key === "Backspace" && part.quote !== null && event.currentTarget.selectionEnd === 0) {
+          event.preventDefault()
+          onRemoveQuote()
+        }
+      }}
+    />
+  )
+})
+
 export const ChatComposer = forwardRef<
   HTMLTextAreaElement,
   {
-    value: string
-    onChange: (value: string) => void
+    draft: DraftPart[]
+    onDraftChange: (draft: DraftPart[]) => void
     onSend: () => void
     onStop: () => void
     busy: boolean
@@ -752,28 +935,63 @@ export const ChatComposer = forwardRef<
     onScrollToLatest?: () => void
     images?: { sources: string[]; full: boolean; onAdd: (files: File[]) => void; onRemove: (index: number) => void }
   }
->(function ChatComposer({ value, onChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest, images }, ref) {
+>(function ChatComposer({ draft, onDraftChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest, images }, ref) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const partsRef = useRef<HTMLDivElement>(null)
+  const caretRef = useRef<{ part: number; at: number } | null>(null)
+  const [openPart, setOpenPart] = useState<number | null>(null)
   useImperativeHandle(ref, () => inputRef.current as HTMLTextAreaElement)
 
   useLayoutEffect(() => {
-    const element = inputRef.current
-    if (!element) return
-    const form = element.form
-    if (form) form.style.minHeight = `${form.offsetHeight}px`
-    element.style.height = "auto"
-    element.style.height = `${Math.min(element.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
-    if (form) form.style.minHeight = ""
-  }, [value])
+    if (partsRef.current) partsRef.current.scrollTop = partsRef.current.scrollHeight
+  }, [draft.length])
 
-  const canSend = value.trim().length > 0 && !busy && !disabled
+  useLayoutEffect(() => {
+    const caret = caretRef.current
+    if (!caret) return
+    caretRef.current = null
+    const field = partsRef.current?.querySelector<HTMLTextAreaElement>(`textarea[data-part="${caret.part}"]`) ?? inputRef.current
+    field?.focus()
+    field?.setSelectionRange(caret.at, caret.at)
+  }, [draft, openPart])
+
+  const main = draft[draft.length - 1]
+  const canSend = draft.some((part) => part.text.trim()) && !busy && !disabled
+  const send = () => {
+    if (canSend) onSend()
+  }
+  const change = (id: number, text: string) => onDraftChange(draft.map((part) => (part.id === id ? { ...part, text } : part)))
+  const remove = (id: number) => {
+    const { draft: next, into, caret } = removeQuote(draft, id)
+    const last = next[next.length - 1]
+    const emptyStart = into.quote === null && !into.text
+    caretRef.current = emptyStart ? { part: last.id, at: last.text.length } : { part: into.id, at: caret }
+    setOpenPart(emptyStart || into === last ? null : into.id)
+    onDraftChange(next)
+  }
+  const reply = (part: DraftPart) => {
+    const field = part === main ? inputRef.current : partsRef.current?.querySelector<HTMLTextAreaElement>(`textarea[data-part="${part.id}"]`)
+    if (field) {
+      field.focus()
+      field.setSelectionRange(part.text.length, part.text.length)
+      return
+    }
+    caretRef.current = { part: part.id, at: part.text.length }
+    setOpenPart(part.id)
+  }
+  const pasteImages = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(event.clipboardData.files).filter((file) => IMAGE_TYPES.includes(file.type))
+    if (!images || images.full || disabled || pasted.length === 0) return
+    event.preventDefault()
+    images.onAdd(pasted)
+  }
   return (
     <form
       className={s.composer}
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        onSend()
+        send()
       }}
     >
       {onScrollToLatest ? (
@@ -789,7 +1007,7 @@ export const ChatComposer = forwardRef<
           </button>
         </Tooltip>
       ) : null}
-      <div className={s.cmp} data-images={images ? "" : undefined}>
+      <div className={s.cmp} data-images={images ? "" : undefined} data-quotes={draft.length > 1 ? "" : undefined}>
         {images && images.sources.length > 0 ? (
           <div className={s.cmpImages}>
             {images.sources.map((src, index) => (
@@ -803,6 +1021,42 @@ export const ChatComposer = forwardRef<
                   onClick={() => images.onRemove(index)}
                 />
               </div>
+            ))}
+          </div>
+        ) : null}
+        {draft.length > 1 ? (
+          <div ref={partsRef} className={s.cmpParts}>
+            {draft.map((part, index) => (
+              <Fragment key={part.id}>
+                {part.quote !== null ? (
+                  <div className={s.cmpQuote}>
+                    <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => reply(part)}>
+                      <span className={s.quote}>
+                        <PrivateText text={part.quote} />
+                      </span>
+                    </button>
+                    <IconButton
+                      icon={XIcon}
+                      size="small"
+                      label={t("Remove quote {value}", { value: index })}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => remove(part.id)}
+                    />
+                  </div>
+                ) : null}
+                {part !== main && (part.text || openPart === part.id) ? (
+                  <ComposerField
+                    part={part}
+                    label={part.quote === null ? t("Start of the message") : t("Reply to quote {value}", { value: index })}
+                    onChange={(text) => change(part.id, text)}
+                    onRemoveQuote={() => remove(part.id)}
+                    onSend={send}
+                    onPasteImages={pasteImages}
+                    onFocus={() => setOpenPart(part.id)}
+                    onBlur={() => setOpenPart(null)}
+                  />
+                ) : null}
+              </Fragment>
             ))}
           </div>
         ) : null}
@@ -822,26 +1076,15 @@ export const ChatComposer = forwardRef<
             <IconButton icon={PlusIcon} label={t("Attach images")} disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
           </>
         ) : null}
-        <textarea
+        <ComposerField
           ref={inputRef}
-          aria-label={label}
+          part={main}
+          label={label}
           placeholder={placeholder}
-          rows={1}
-          enterKeyHint="send"
-          value={value}
-          onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)}
-          onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
-            const pasted = Array.from(event.clipboardData.files).filter((file) => IMAGE_TYPES.includes(file.type))
-            if (!images || images.full || disabled || pasted.length === 0) return
-            event.preventDefault()
-            images.onAdd(pasted)
-          }}
-          onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              onSend()
-            }
-          }}
+          onChange={(text) => change(main.id, text)}
+          onRemoveQuote={() => remove(main.id)}
+          onSend={send}
+          onPasteImages={pasteImages}
         />
         <Tooltip label={busy ? t("Stop") : t("Send")} side="top">
           <button

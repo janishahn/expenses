@@ -65,6 +65,7 @@
 		001000000000000000000161 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000161 /* InfoPlist.xcstrings */; };
 		001000000000000000000160 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000160 /* Localizable.xcstrings */; };
 		001000000000000000000031 /* AssistantModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000033 /* AssistantModels.swift */; };
+		0010000000000000000009A1 /* AssistantQuotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0020000000000000000009A1 /* AssistantQuotes.swift */; };
 		001000000000000000000032 /* AssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000034 /* AssistantView.swift */; };
 		001000000000000000000073 /* AssistantSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000073 /* AssistantSettingsView.swift */; };
 		001000000000000000000033 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000035 /* AppIcon.icon */; };
@@ -181,6 +182,7 @@
 		002000000000000000000161 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		002000000000000000000160 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		002000000000000000000033 /* AssistantModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantModels.swift; sourceTree = "<group>"; };
+		0020000000000000000009A1 /* AssistantQuotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantQuotes.swift; sourceTree = "<group>"; };
 		002000000000000000000034 /* AssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantView.swift; sourceTree = "<group>"; };
 		002000000000000000000073 /* AssistantSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantSettingsView.swift; sourceTree = "<group>"; };
 		002000000000000000000035 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -575,6 +577,7 @@
 			isa = PBXGroup;
 			children = (
 				002000000000000000000073 /* AssistantSettingsView.swift */,
+				0020000000000000000009A1 /* AssistantQuotes.swift */,
 				002000000000000000000034 /* AssistantView.swift */,
 			);
 			path = Assistant;
@@ -783,6 +786,7 @@
 				001000000000000000000028 /* LocalUnlockGate.swift in Sources */,
 				001000000000000000000029 /* CategoryIcons.swift in Sources */,
 				001000000000000000000031 /* AssistantModels.swift in Sources */,
+				0010000000000000000009A1 /* AssistantQuotes.swift in Sources */,
 				001000000000000000000032 /* AssistantView.swift in Sources */,
 				001000000000000000000073 /* AssistantSettingsView.swift in Sources */,
 				001000000000000000000037 /* AdminAIView.swift in Sources */,
