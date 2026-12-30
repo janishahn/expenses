@@ -781,8 +781,9 @@ figures never shrink below 16px.
 - **Assistant.** One conversation column with 14px answers. The composer is
   the only input in a bottom-fixed position; on mobile the tab bar hides while
   it has focus. It is a `sheet` with the `edge` ring rather than a field
-  boundary, and the conversation keeps its insets. The header holds Recent
-  chats and New chat, and the URL names the open chat. Reasoning, progress
+  boundary. The caret alone marks its text focus, except in forced colors; its
+  buttons keep the focus ring. The conversation keeps its insets. The header
+  holds Recent chats and New chat, and the URL names the open chat. Reasoning, progress
   notes, and ledger reads share one activity line: while the Assistant works
   it names the current step, and once the answer starts it folds into a
   summary ("Reviewed 3 ledger views") that opens to list each step. A new chat

@@ -1217,7 +1217,6 @@ button.actHead { cursor: pointer; }
 .cmpImage { position: relative; }
 .cmpImage img { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: var(--r-ctl); }
 .cmpRemove { position: absolute; top: -6px; right: -6px; border-radius: 50%; background: var(--float); box-shadow: 0 0 0 1px var(--float-edge); }
-.cmp:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .cmp textarea {
   flex: 1; min-width: 0; min-height: 0; margin: 0; padding: 5px 0; border: 0; outline: 0; resize: none;
   background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: var(--text-14); line-height: 18px;
