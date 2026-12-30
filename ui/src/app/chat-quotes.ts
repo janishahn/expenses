@@ -11,8 +11,8 @@ export function quoteText(selected: string): string {
       line
         .split("\t")
         .map((cell) => cell.replace(/\s+/g, " ").trim())
-        .filter(Boolean)
-        .join(" | "),
+        .join(" | ")
+        .trim(),
     )
     .filter(Boolean)
     .join("\n")
