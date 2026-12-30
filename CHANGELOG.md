@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - On the web, the Assistant's approval cards and message box have rounder corners that match the buttons inside them, and the message box no longer shows a blue border while you type.
 
+### Fixed
+- The iPhone app no longer flashes the password form before Face ID when it opens.
+
 ## [0.11.3] - 2026-12-29
 
 ### Changed
