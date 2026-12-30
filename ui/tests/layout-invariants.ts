@@ -144,12 +144,22 @@ export function layoutViolations(page: Page, minTarget: 24 | 44): Promise<string
     }
     for (const row of document.body.querySelectorAll("[data-clickable], [aria-selected=true]")) checkRowCorners(row)
 
+    const scrolls = (element: Element) => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement)
+        if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return true
+      return false
+    }
+    const roundButtonFloatsOverList = (button: Element, other: Element) => {
+      const style = getComputedStyle(button)
+      return style.position === "absolute" && style.borderTopLeftRadius === "50%" && !scrolls(button) && scrolls(other)
+    }
+
     const entries = [...shown]
     for (let i = 0; i < entries.length; i++) {
       for (let j = i + 1; j < entries.length; j++) {
         const [a, boxA] = entries[i]
         const [b, boxB] = entries[j]
-        if (a.contains(b) || b.contains(a)) continue
+        if (a.contains(b) || b.contains(a) || roundButtonFloatsOverList(a, b) || roundButtonFloatsOverList(b, a)) continue
         const x = Math.min(boxA.right, boxB.right) - Math.max(boxA.left, boxB.left)
         const y = Math.min(boxA.bottom, boxB.bottom) - Math.max(boxA.top, boxB.top)
         if (x > 0.5 && y > 0.5)

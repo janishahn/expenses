@@ -41,7 +41,7 @@ import { CategoryGlyph, IconGlyph } from "../components/ui/CategoryGlyph"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { AmountCell, Cell, List, ListFooter, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
+import { AmountCell, Cell, List, ListFooter, PairRow, Row, RowActions, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
@@ -52,7 +52,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Switch } from "../components/ui/Switch"
 import { TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
-import { bankRowTitle, candidateTitle, dayDistance } from "./bank-row"
+import { bankRowName, bankRowTitle, candidateTitle, dayDistance } from "./bank-row"
 import {
   CreateFromRowDialog,
   IgnoreReasonDialog,
@@ -470,6 +470,7 @@ function reconcileFooter({
 }
 
 function ReconciliationPage() {
+  const isDesktop = useIsDesktop()
   const categoryColors = useCategoryColors()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -874,6 +875,21 @@ function ReconciliationPage() {
     onImport: () => setImporting(true),
   })
 
+  const suggestedPair = (row: BankStatementRow, own: BankReconciliationTransaction) => (
+    <PairRow
+      key={row.id}
+      label={bankRowTitle(row)}
+      selected={row.id === peekId}
+      onOpen={() => openPeek(row.id)}
+      first={{ glyph: <IconGlyph icon={BankIcon} />, title: bankRowName(row) }}
+      second={{
+        glyph: <CategoryGlyph color={categoryColors(own.category_id)} icon={own.category_icon} name={own.category} />,
+        title: candidateTitle(own),
+      }}
+      amount={<BankAmount row={row} />}
+    />
+  )
+
   const openRow = (row: BankStatementRow, status: OpenStatus) => (
     <Row key={row.id} {...OPEN_COLUMNS} label={bankRowTitle(row)} selected={row.id === peekId} onOpen={() => openPeek(row.id)}>
       <IconGlyph icon={BANDS.find((band) => band.status === status)?.icon ?? CircleDashedIcon} />
@@ -991,7 +1007,11 @@ function ReconciliationPage() {
                         ) : undefined
                       }
                     />,
-                    ...bandRows.map((row) => openRow(row, band.status)),
+                    ...bandRows.map((row) =>
+                      !isDesktop && band.status === "suggested" && row.suggested_transaction
+                        ? suggestedPair(row, row.suggested_transaction)
+                        : openRow(row, band.status)
+                    ),
                   ]
                 })
               : items.map(resolvedRow)}

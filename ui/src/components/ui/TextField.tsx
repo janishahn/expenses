@@ -137,6 +137,10 @@ export function Field({
   )
 }
 
+export function FieldPair({ children }: { children: ReactNode }) {
+  return <div className={s.fieldPair}>{children}</div>
+}
+
 export function FieldError({ children }: { children: ReactNode }) {
   return (
     <span role="alert" className={s.errText}>

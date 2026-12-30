@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useId, useRef, useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilSimpleIcon } from "@phosphor-icons/react/PencilSimple"
 import { TrashIcon } from "@phosphor-icons/react/Trash"
@@ -29,7 +29,8 @@ import { Button } from "../components/ui/Button"
 import { Dialog } from "../components/ui/Dialog"
 import { Status } from "../components/ui/EmptyState"
 import { MenuItem, MenuSeparator } from "../components/ui/Menu"
-import { Field, FieldError, FieldGrid, Select, TextArea, TextField } from "../components/ui/TextField"
+import { Field, FieldError, FieldGrid, FieldPair, Select, TextArea, TextField } from "../components/ui/TextField"
+import { useIsDesktop } from "../components/ui/layout-state"
 import { Term } from "../components/ui/Term"
 import { showToast } from "../components/ui/toast-store"
 import { term } from "../app/terms"
@@ -319,48 +320,67 @@ function KindFields({
   set: (key: keyof Form, value: string) => void
   followNet: () => void
 }) {
+  const isDesktop = useIsDesktop()
   const shape = SHAPES[kind]
+  const cash = CASH.has(kind)
+  const shares =
+    shape.quantity !== "forbidden" ? (
+      <InputField label={t("Shares")} error={errors.shares} value={form.shares} onChange={(value) => set("shares", value)} />
+    ) : null
+  const price =
+    shape.price !== "forbidden" ? (
+      <InputField
+        label={kind === "dividend" ? t("Per share") : t("Price")}
+        euro
+        error={errors.price}
+        value={form.price}
+        onChange={(value) => set("price", value)}
+      />
+    ) : null
+  const gross = TRADE_AMOUNTS.has(kind) ? (
+    <InputField
+      label={<Term {...term("Gross")} />}
+      euro
+      error={errors.gross}
+      value={grossText}
+      onChange={(value) => set("gross", value)}
+    />
+  ) : null
+  const fee =
+    cash && kind !== "tax" ? (
+      <InputField label={t("Fee")} euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
+    ) : null
+  const tax = cash ? (
+    <InputField label={t("Tax")} euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
+  ) : null
+  const net =
+    cash && kind !== "tax" ? (
+      <InputField
+        label={<Term {...term("Net")} />}
+        euro
+        error={errors.net}
+        value={netText}
+        onChange={(value) => set("net", value)}
+        onBlur={() => {
+          if (!netText.trim()) followNet()
+        }}
+      />
+    ) : null
   return (
     <>
-      {shape.quantity !== "forbidden" ? (
-        <InputField label={t("Shares")} error={errors.shares} value={form.shares} onChange={(value) => set("shares", value)} />
-      ) : null}
-      {shape.price !== "forbidden" ? (
-        <InputField
-          label={kind === "dividend" ? t("Per share") : t("Price")}
-          euro
-          error={errors.price}
-          value={form.price}
-          onChange={(value) => set("price", value)}
-        />
-      ) : null}
-      {TRADE_AMOUNTS.has(kind) ? (
-        <InputField
-          label={<Term {...term("Gross")} />}
-          euro
-          error={errors.gross}
-          value={grossText}
-          onChange={(value) => set("gross", value)}
-        />
-      ) : null}
-      {CASH.has(kind) && kind !== "tax" ? (
-        <InputField label={t("Fee")} euro error={errors.fee} value={form.fee} onChange={(value) => set("fee", value)} />
-      ) : null}
-      {CASH.has(kind) ? (
-        <InputField label={t("Tax")} euro error={errors.tax} value={form.tax} onChange={(value) => set("tax", value)} />
-      ) : null}
-      {CASH.has(kind) && kind !== "tax" ? (
-        <InputField
-          label={<Term {...term("Net")} />}
-          euro
-          error={errors.net}
-          value={netText}
-          onChange={(value) => set("net", value)}
-          onBlur={() => {
-            if (!netText.trim()) followNet()
-          }}
-        />
-      ) : null}
+      <FieldPair>
+        {shares}
+        {price}
+      </FieldPair>
+      {isDesktop ? gross : null}
+      <FieldPair>
+        {fee}
+        {tax}
+      </FieldPair>
+      <FieldPair>
+        {isDesktop ? null : gross}
+        {net}
+      </FieldPair>
       {shape.split ? (
         <InputField
           label={t("Ratio")}
@@ -372,7 +392,7 @@ function KindFields({
         />
       ) : null}
       {shape.carried ? (
-        <>
+        <FieldPair>
           <InputField
             label={<Term {...term("Original cost")} />}
             euro
@@ -387,8 +407,28 @@ function KindFields({
             value={form.acquired}
             onChange={(value) => set("acquired", value)}
           />
-        </>
+        </FieldPair>
       ) : null}
+    </>
+  )
+}
+
+function MainFields({ type, date, depot, security }: Record<"type" | "date" | "depot" | "security", ReactNode>) {
+  return useIsDesktop() ? (
+    <>
+      {type}
+      {depot}
+      {date}
+      {security}
+    </>
+  ) : (
+    <>
+      <FieldPair>
+        {type}
+        {date}
+      </FieldPair>
+      {security}
+      {depot}
     </>
   )
 }
@@ -505,8 +545,6 @@ export function BookingDialog({
   const [form, setForm] = useState(() => startForm(start))
   const [errors, setErrors] = useState<Errors>({})
   const [addingDepot, setAddingDepot] = useState(false)
-  const edited = useRef(false)
-  const asking = useRef(false)
 
   const [chosenAccount, setAccountId] = useState<number | null | undefined>(start.account_id)
   const accountId = chosenAccount === undefined ? likelyDepot(bookings.data, depots.data, preferredDepot) : chosenAccount
@@ -562,20 +600,76 @@ export function BookingDialog({
     setErrors(read.errors)
     if (read.payload) save.mutate(read.payload)
   }
-  const dismiss = async () => {
-    if (pending) return
-    if (edited.current) {
-      if (asking.current) return
-      asking.current = true
-      const discard = await confirmDialog({ title: t("Discard this entry?"), confirmLabel: t("Discard"), cancelLabel: t("Keep editing") })
-      asking.current = false
-      if (!discard) return
-    }
-    onClose()
-  }
   const deleteBooking = async () => {
     if (await confirmDialog({ title: t("Delete this booking?"), description: t("This cannot be undone.") })) remove.mutate()
   }
+
+  const typeField = (
+    <Field label={t("Type")}>
+      <Select
+        value={kind}
+        onChange={(event) => {
+          setKind(event.target.value as Kind)
+          setErrors({})
+        }}
+      >
+        {KINDS.map((option) => (
+          <option key={option} value={option}>
+            {BOOKING_KIND_LABEL[option]}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
+  const depotField = (
+    <DepotField
+      accountId={accountId}
+      error={errors.depot}
+      onChange={(id) => {
+        setAccountId(id)
+        setErrors((current) => ({ ...current, depot: undefined }))
+      }}
+      onNew={() => setAddingDepot(true)}
+    />
+  )
+  const dateField = (
+    <InputField
+      label={t("Date")}
+      type="date"
+      error={errors.date}
+      value={date}
+      onChange={(value) => {
+        setDate(value)
+        setErrors((current) => ({ ...current, date: undefined }))
+      }}
+    />
+  )
+  const securityField = (
+    <>
+      {instruments.length ? (
+        <SecurityField
+          kind={kind}
+          value={security}
+          instruments={instruments}
+          error={security === OTHER_ISIN ? undefined : errors.security}
+          onChange={(value) => {
+            setSecurity(value)
+            setErrors((current) => ({ ...current, security: undefined }))
+          }}
+        />
+      ) : null}
+      {security === OTHER_ISIN ? (
+        <InputField
+          label="ISIN"
+          inputMode="text"
+          placeholder="IE00B4L5Y983"
+          error={errors.security}
+          value={form.isin}
+          onChange={(value) => set("isin", value)}
+        />
+      ) : null}
+    </>
+  )
 
   const title = booking ? t("Edit booking") : kind === "split" ? t("Book split") : t("Add booking")
 
@@ -584,7 +678,7 @@ export function BookingDialog({
       <Dialog
         open
         onOpenChange={(next) => {
-          if (!next) void dismiss()
+          if (!next && !pending) onClose()
         }}
         title={title}
         footerStart={
@@ -604,69 +698,13 @@ export function BookingDialog({
         <form
           id={formId}
           noValidate
-          onInput={() => (edited.current = true)}
           onSubmit={(event) => {
             event.preventDefault()
             submit()
           }}
         >
           <FieldGrid>
-            <Field label={t("Type")}>
-              <Select
-                value={kind}
-                onChange={(event) => {
-                  setKind(event.target.value as Kind)
-                  setErrors({})
-                }}
-              >
-                {KINDS.map((option) => (
-                  <option key={option} value={option}>
-                    {BOOKING_KIND_LABEL[option]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <DepotField
-              accountId={accountId}
-              error={errors.depot}
-              onChange={(id) => {
-                setAccountId(id)
-                setErrors((current) => ({ ...current, depot: undefined }))
-              }}
-              onNew={() => setAddingDepot(true)}
-            />
-            <InputField
-              label={t("Date")}
-              type="date"
-              error={errors.date}
-              value={date}
-              onChange={(value) => {
-                setDate(value)
-                setErrors((current) => ({ ...current, date: undefined }))
-              }}
-            />
-            {instruments.length ? (
-              <SecurityField
-                kind={kind}
-                value={security}
-                instruments={instruments}
-                error={security === OTHER_ISIN ? undefined : errors.security}
-                onChange={(value) => {
-                  setSecurity(value)
-                  setErrors((current) => ({ ...current, security: undefined }))
-                }}
-              />
-            ) : null}
-            {security === OTHER_ISIN ? (
-              <InputField
-                label="ISIN"
-                inputMode="text"
-                placeholder="IE00B4L5Y983"
-                error={errors.security}
-                value={form.isin}
-                onChange={(value) => set("isin", value)}
-              />
-            ) : null}
+            <MainFields type={typeField} date={dateField} depot={depotField} security={securityField} />
             <KindFields
               kind={kind}
               form={shown}

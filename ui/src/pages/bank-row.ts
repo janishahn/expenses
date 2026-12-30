@@ -5,6 +5,11 @@ export function bankRowTitle(row: { payee: string | null; booking_text: string |
   return row.payee || row.booking_text || row.purpose || t("Bank transaction")
 }
 
+export function bankRowName(row: Parameters<typeof bankRowTitle>[0]): string {
+  const title = bankRowTitle(row)
+  return title.split("//")[0].trim() || title
+}
+
 export function candidateTitle(transaction: BankReconciliationTransaction): string {
   return transaction.title || t("Untitled transaction")
 }

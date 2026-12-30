@@ -15044,6 +15044,40 @@
         "title": "ThinkingItem",
         "type": "object"
       },
+      "TitleSuggestionOut": {
+        "properties": {
+          "category_id": {
+            "title": "Category Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "category_id"
+        ],
+        "title": "TitleSuggestionOut",
+        "type": "object"
+      },
+      "TitleSuggestionsOut": {
+        "properties": {
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/TitleSuggestionOut"
+            },
+            "title": "Titles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "titles"
+        ],
+        "title": "TitleSuggestionsOut",
+        "type": "object"
+      },
       "ToolItem": {
         "properties": {
           "detail": {
@@ -24076,6 +24110,54 @@
           }
         },
         "summary": "Api Transactions Summary"
+      }
+    },
+    "/api/transactions/titles": {
+      "get": {
+        "operationId": "api_transaction_titles_api_transactions_titles_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TransactionType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleSuggestionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Api Transaction Titles"
       }
     },
     "/api/transactions/uncategorized": {

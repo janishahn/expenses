@@ -118,12 +118,9 @@ function selectionIn(selection: Selection, items: TransactionsResponse["items"],
 }
 
 function AddTransactionButton({ onClick }: { onClick: () => void }) {
-  const isDesktop = useIsDesktop()
-  return (
-    <Button variant="primary" icon={PlusIcon} aria-label={t("Add transaction")} onClick={onClick}>
-      {isDesktop ? t("Add transaction") : t("Add")}
-    </Button>
-  )
+  return useIsDesktop() ? (
+    <Button variant="primary" icon={PlusIcon} onClick={onClick}>{t("Add transaction")}</Button>
+  ) : null
 }
 
 function Printout({ printout, onDone }: { printout: PrintoutState; onDone: () => void }) {
@@ -265,6 +262,7 @@ function FilterSheet({
   tagIds,
   onTypeChange,
   onTagsChange,
+  onClear,
 }: {
   typeFilter: TypeFilter | null
   filterCount: number
@@ -274,11 +272,13 @@ function FilterSheet({
   tagIds: number[]
   onTypeChange: (value: TypeFilter | null) => void
   onTagsChange: (mode: TagMode, ids: number[]) => void
+  onClear: () => void
 }) {
   return (
     <Popover
       form
       label={t("Filter")}
+      sheetHeading={{ onClear: filterCount ? onClear : undefined }}
       align="end"
       trigger={
         <Pill icon={FunnelIcon} set={filterCount > 0}>{t("Filter")}</Pill>
@@ -1044,6 +1044,7 @@ function TransactionsPage() {
       tagIds={tagIds}
       onTypeChange={setTypeFilter}
       onTagsChange={setTagFilter}
+      onClear={() => updateList({ type: null, category: null, tag: null, tags: null, exclude_tags: null })}
     />
   )
 

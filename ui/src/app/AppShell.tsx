@@ -99,6 +99,7 @@ function AppShell() {
       modules={modules}
       tabChoice={user?.phone_tabs ?? null}
       uncategorizedCount={uncategorizedQuery.data?.total ?? 0}
+      onAdd={openAddTransaction}
       onSignOut={() => void signOut()}
     >
       <PageBoundary pathname={pathname}>

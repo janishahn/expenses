@@ -133,6 +133,26 @@ test.describe("Transactions Page (mobile)", () => {
     expect(match).not.toBe(other)
   })
 
+  test("adds from the round button with an earlier title, which leaves the amount alone", async ({ page }) => {
+    const token = await getCsrfToken(page.request)
+    const category = `Mobile titles ${Date.now()}`
+    const title = `Quokka cafe ${Date.now()}`
+    await seed(page.request, token, title, { category_id: await createCategory(page.request, token, category) })
+    await page.goto("/transactions")
+
+    await page.getByRole("button", { name: "Add transaction", exact: true }).tap()
+    const dialog = page.getByRole("dialog", { name: "Add transaction" })
+    await dialog.getByLabel("Amount").fill("7,50")
+    await dialog.getByRole("textbox", { name: "Title" }).fill("Quokka")
+    await dialog.getByRole("button", { name: title }).tap()
+    await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(title)
+    await expect(dialog.getByRole("button", { name: category })).toBeVisible()
+    await expect(dialog.getByLabel("Amount")).toHaveValue("7,50")
+
+    await dialog.getByRole("button", { name: "Close" }).tap()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+  })
+
   test("selects rows from More actions and changes their category from the bulk bar", async ({
     page,
     request,

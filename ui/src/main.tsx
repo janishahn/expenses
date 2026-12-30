@@ -39,11 +39,14 @@ const visualViewport = window.visualViewport
 if (visualViewport) {
   const syncViewport = () => {
     const style = document.documentElement.style
-    style.setProperty("--kb", `${Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop)}px`)
+    const visibleBottom = visualViewport.pageTop - window.scrollY + visualViewport.height
+    style.setProperty("--kb", `${Math.max(0, window.innerHeight - visibleBottom)}px`)
     style.setProperty("--vvh", `${visualViewport.height}px`)
   }
   visualViewport.addEventListener("resize", syncViewport)
   visualViewport.addEventListener("scroll", syncViewport)
+  window.addEventListener("scroll", syncViewport)
+  window.addEventListener("resize", syncViewport)
   syncViewport()
 }
 

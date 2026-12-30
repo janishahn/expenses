@@ -32,7 +32,7 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { EntryAmount, EntryChips, EntryDialog } from "../components/ui/EntryDialog"
 import { useIsDesktop } from "../components/ui/layout-state"
-import { Cell, List, Row, RowActions, RowFlags, type Columns } from "../components/ui/LedgerRow"
+import { Cell, List, Row, RowActions, RowFlags, RowNote, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { Peek, PeekHeadline, PeekLayout, PeekSection } from "../components/ui/Peek"
@@ -109,8 +109,8 @@ const BUDGET_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 16px minmax(80px, 220px) 150px 120px",
   narrowColumns: "18px minmax(0, 1fr) 72px 104px",
   tightColumns: "18px minmax(0, 1fr) 40px 104px",
-  mobileColumns: "18px minmax(0, 2fr) minmax(40px, 1fr) 104px",
 }
+const PHONE_BUDGET_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) 84px" }
 const INACTIVE_COLUMNS: Columns = {
   columns: "18px minmax(0, 1fr) 28px",
 }
@@ -1229,15 +1229,37 @@ function BudgetsPage() {
     const adjusted =
       row.source === "override" ? (usual === undefined ? t("Adjusted") : t("Adjusted from {amountprivate}", { amountprivate: formatAmountPrivate(usual, "balance", false) })) : null
     const rowProjected = kind === "month" && inProgress ? progressByScope.get(scopeKey(row.scope_category_id))?.projected_total_cents : undefined
+    const pacing = rowProjected !== undefined && rowRemaining >= 0 && overPace(rowProjected, row.amount_cents) ? t("Over pace") : undefined
+    const glyph = <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
+    const bar = (
+      <BudgetBar
+        ratio={row.amount_cents ? rowSpent / row.amount_cents : 0}
+        over={rowRemaining < 0}
+        pace={rowProjected && row.amount_cents ? rowProjected / row.amount_cents : null}
+      />
+    )
+    const opens = { label: categoryLabel(row.scope_label), selected: peekKey === key, onOpen: () => openPeek(kind, row) }
+    if (!isDesktop)
+      return (
+        <Row key={key} {...PHONE_BUDGET_COLUMNS} {...opens} stacked>
+          {glyph}
+          <Cell>
+            {categoryLabel(row.scope_label)}
+            {pacing ? <RowNote>{pacing}</RowNote> : null}
+          </Cell>
+          <Cell align="right">
+            <LeftOrOver remaining={rowRemaining} />
+          </Cell>
+          <span />
+          {bar}
+          <Cell align="right" tone="muted">
+            <Amount cents={row.amount_cents} decimals={false} />
+          </Cell>
+        </Row>
+      )
     return (
-      <Row
-        key={key}
-        {...BUDGET_COLUMNS}
-        label={categoryLabel(row.scope_label)}
-        selected={peekKey === key}
-        onOpen={() => openPeek(kind, row)}
-      >
-        <CategoryGlyph color={category?.color} icon={category?.icon} name={row.scope_label} />
+      <Row key={key} {...BUDGET_COLUMNS} {...opens}>
+        {glyph}
         <Cell>{categoryLabel(row.scope_label)}</Cell>
         <RowFlags hide="narrow">
           {adjusted ? (
@@ -1246,18 +1268,11 @@ function BudgetsPage() {
             </Tooltip>
           ) : null}
         </RowFlags>
-        <BudgetBar
-          ratio={row.amount_cents ? rowSpent / row.amount_cents : 0}
-          over={rowRemaining < 0}
-          pace={rowProjected && row.amount_cents ? rowProjected / row.amount_cents : null}
-        />
+        {bar}
         <Cell align="right" tone="muted" hide="narrow">
           <SpentAgainst spent={rowSpent} amount={row.amount_cents} />
         </Cell>
-        <Cell
-          align="right"
-          detail={rowProjected !== undefined && rowRemaining >= 0 && overPace(rowProjected, row.amount_cents) ? t("Over pace") : undefined}
-        >
+        <Cell align="right" detail={pacing}>
           <LeftOrOver remaining={rowRemaining} />
         </Cell>
       </Row>

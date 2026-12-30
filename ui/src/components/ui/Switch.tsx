@@ -1,6 +1,15 @@
 import { Switch as SwitchPrimitive } from "radix-ui"
 import s from "./kit.module.css"
 
+export function SwitchField({ checked, onCheckedChange, children }: { checked: boolean; onCheckedChange: (checked: boolean) => void; children: string }) {
+  return (
+    <label className={s.switchField}>
+      <span>{children}</span>
+      <Switch label={children} checked={checked} onCheckedChange={onCheckedChange} />
+    </label>
+  )
+}
+
 export function Switch({
   checked,
   onCheckedChange,

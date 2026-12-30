@@ -34,7 +34,7 @@ export function useSettingsGroups(): SettingsGroup[] {
   const groups: SettingsGroup[] = [
     {
       sections: [
-        { key: "account", label: t("Account"), icon: UserIcon, to: "/settings" },
+        { key: "account", label: t("Account"), icon: UserIcon, to: "/settings/account" },
         { key: "appearance", label: t("Appearance"), icon: PaletteIcon, to: "/settings/appearance" },
         { key: "modules", label: t("Modules"), icon: SquaresFourIcon, to: "/settings/modules" },
       ],

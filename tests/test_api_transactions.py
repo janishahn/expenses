@@ -204,6 +204,47 @@ def test_transaction_summary_aggregates_the_filtered_query(
     }
 
 
+def test_title_suggestions_offer_earlier_titles_with_their_latest_category(
+    api_client: TestClient, csrf_headers: dict[str, str]
+) -> None:
+    food = _category(api_client, csrf_headers, "Food")
+    home = _category(api_client, csrf_headers, "Home")
+    pay = _category(api_client, csrf_headers, "Pay", "income")
+    today = local_today()
+
+    def add(title: str, category_id: int, days_ago: int, txn_type: str = "expense"):
+        return _transaction(
+            api_client,
+            csrf_headers,
+            amount_cents=500,
+            title=title,
+            on=today - timedelta(days=days_ago),
+            category_id=category_id,
+            txn_type=txn_type,
+        )
+
+    add("Market Hall", home, 2)
+    add("Market Hall", food, 2)
+    add("Market Hall", home, 9)
+    add("market hall", home, 9)
+    add("Flea market", home, 1)
+    add("Supermarket", food, 1)
+    add("Market refund", pay, 1, "income")
+    trashed = add("Market stall", food, 0)
+    response = api_client.delete(f"/api/transactions/{trashed}", headers=csrf_headers)
+    assert response.status_code == 200
+
+    response = api_client.get(
+        "/api/transactions/titles", params={"q": "marke", "type": "expense"}
+    )
+    assert response.json() == {
+        "titles": [
+            {"title": "Market Hall", "category_id": food},
+            {"title": "Flea market", "category_id": home},
+        ]
+    }
+
+
 def test_multi_tag_filters_apply_to_list_summary_export_and_bulk_scope(
     api_client: TestClient, csrf_headers: dict[str, str]
 ) -> None:

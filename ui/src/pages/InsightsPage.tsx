@@ -23,6 +23,7 @@ import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
 import { PeriodControl } from "../components/ui/PeriodControl"
 import { periodFromSearch, writePeriodToSearch, type PeriodSelection } from "../components/ui/period"
 import { Pill } from "../components/ui/Pill"
+import { SwitchField } from "../components/ui/Switch"
 import { Popover } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, type Metric } from "../components/ui/Sheet"
@@ -679,6 +680,7 @@ function BudgetHistoryCard({
 }
 
 function InsightsPage() {
+  const isDesktop = useIsDesktop()
   const categoryColors = useCategoryColors()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -752,6 +754,9 @@ function InsightsPage() {
     navigate(ledgerUrl(range, scope))
   }
 
+  const setSpread = (next: boolean) => setSearchParams(buildSearchParams(searchParams, { spread_durables: next ? "true" : null }))
+  const spreadInFilter = spread && !isDesktop
+  const filterCount = tagIds.length + (spreadInFilter ? 1 : 0)
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 
   return (
@@ -763,27 +768,33 @@ function InsightsPage() {
             <Popover
               form
               label={t("Filter")}
+              sheetHeading={{
+                onClear: filterCount
+                  ? () =>
+                      setSearchParams(buildSearchParams(searchParams, { tag: null, tags: null, exclude_tags: null, spread_durables: null }))
+                  : undefined,
+              }}
               align="end"
               trigger={
                 <Pill
                   icon={FunnelIcon}
-                  set={tagIds.length > 0}
-                  count={tagIds.length}
-                  aria-label={tagIds.length ? (tagIds.length === 1 ? t("Filter, {length} tag", { length: tagIds.length }) : t("Filter, {length} tags", { length: tagIds.length })) : t("Filter")}
+                  set={filterCount > 0}
+                  count={filterCount}
+                  aria-label={spreadInFilter ? t("Filter, {count} active", { count: filterCount }) : tagIds.length ? (tagIds.length === 1 ? t("Filter, {length} tag", { length: tagIds.length }) : t("Filter, {length} tags", { length: tagIds.length })) : t("Filter")}
                 >{t("Filter")}</Pill>
               }
             >
+              {isDesktop ? null : (
+                <SwitchField checked={spread} onCheckedChange={setSpread}>{t("Spread durables")}</SwitchField>
+              )}
               <TagFilterOptions tags={data.tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
             </Popover>
           }
         >
           {periodControl}
-          <Pill
-            icon={PackageIcon}
-            set={spread}
-            aria-pressed={spread}
-            onClick={() => setSearchParams(buildSearchParams(searchParams, { spread_durables: spread ? null : "true" }))}
-          >{t("Spread durables")}</Pill>
+          {isDesktop ? (
+            <Pill icon={PackageIcon} set={spread} aria-pressed={spread} onClick={() => setSpread(!spread)}>{t("Spread durables")}</Pill>
+          ) : null}
         </ViewRow>
       }
     >
