@@ -172,6 +172,12 @@ export function currentLocalDateTime(): string {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
+export function daysAgo(days: number): string {
+  const day = new Date()
+  day.setDate(day.getDate() - days)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+}
+
 export function rowTitle(row: TransactionListItem): string {
   return row.title || categoryLabel(row.category?.name) || t("Untitled")
 }

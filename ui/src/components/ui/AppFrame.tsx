@@ -1,8 +1,9 @@
 import { t } from "../../i18n/messages"
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
 import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { GearIcon } from "@phosphor-icons/react/Gear"
 import { ListIcon } from "@phosphor-icons/react/List"
+import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { ShieldCheckIcon } from "@phosphor-icons/react/ShieldCheck"
 import { SignOutIcon } from "@phosphor-icons/react/SignOut"
 import { TrayIcon } from "@phosphor-icons/react/Tray"
@@ -15,12 +16,13 @@ import { useBottomLayerActive } from "./layout-state"
 import type { PhoneTab } from "../../app/api-types"
 import type { AIFeature } from "../../app/auth-context"
 import { preloadRoute } from "../../app/route-preload"
-import { GROUPS, PORTFOLIO_ITEMS, PRIMARY, UNCATEGORIZED, destinations, isActive, phoneTabs, type Modules, type NavItem } from "./nav"
+import { GROUPS, PORTFOLIO, PORTFOLIO_ITEMS, PRIMARY, UNCATEGORIZED, balanceBlocks, destinations, isActive, phoneTabs, type Modules, type NavItem } from "./nav"
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "./Menu"
 import { ToastHost } from "./Toast"
 import { TooltipProvider } from "./Tooltip"
 import s from "./kit.module.css"
 
+const ADD_PAGES = ["/", "/transactions"]
 const TEXT_ENTRY =
   "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable='true']"
 
@@ -34,6 +36,7 @@ export function AppFrame({
   modules,
   tabChoice,
   uncategorizedCount,
+  onAdd,
   onSignOut,
   children,
 }: {
@@ -42,6 +45,7 @@ export function AppFrame({
   modules: Modules
   tabChoice: PhoneTab[] | null
   uncategorizedCount: number
+  onAdd: () => void
   onSignOut: () => void
   children: ReactNode
 }) {
@@ -104,22 +108,26 @@ export function AppFrame({
     : []
   const tabs = phoneTabs(tabChoice, modules, aiFeatures)
   const more = destinations(modules, aiFeatures).filter((item) => !tabs.includes(item))
-  const moreGroups = [PRIMARY, PORTFOLIO_ITEMS, ...GROUPS.map((group) => group.items)]
-    .map((section, index) => [
-      ...more
-        .filter((item) => section.includes(item))
-        .map((item) => (
-          <MenuLink key={item.to} to={href(item.to)} icon={item.icon}>
-            {item.fullLabel ?? item.label}
-          </MenuLink>
-        )),
-      ...(index === 0 && modules.expenses && uncategorizedCount > 0
-        ? [
-            <MenuLink key={UNCATEGORIZED} to={href(UNCATEGORIZED)} icon={TrayIcon}>{t("Uncategorized")}</MenuLink>,
-          ]
-        : []),
-    ])
-    .filter((links) => links.length > 0)
+  const inMore = (items: NavItem[]) => items.filter((item) => more.includes(item)).map((item) => ({ ...item, to: href(item.to) }))
+  const moreColumns = balanceBlocks([
+    {
+      items: [
+        ...inMore(PRIMARY),
+        ...(modules.expenses && uncategorizedCount > 0 ? [{ to: href(UNCATEGORIZED), label: t("Uncategorized"), icon: TrayIcon }] : []),
+      ],
+    },
+    {
+      label: t("Portfolio"),
+      items: inMore(PORTFOLIO_ITEMS).map((item) => (item.to === href(PORTFOLIO) ? { ...item, label: t("Overview") } : item)),
+    },
+    ...GROUPS.map((group) => ({ label: group.label, items: inMore(group.items) })),
+    {
+      items: [
+        { to: "/settings", label: t("Settings"), icon: GearIcon },
+        ...(isAdmin ? [{ to: "/admin", label: t("Admin"), icon: ShieldCheckIcon }] : []),
+      ],
+    },
+  ])
   const toggleGroup = (label: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -222,6 +230,11 @@ export function AppFrame({
             </aside>
             <main className={s.panel}>{children}</main>
           </div>
+          {modules.expenses && ADD_PAGES.includes(pathname) && !new URLSearchParams(search).get("peek") ? (
+            <button type="button" className={s.fab} aria-label={t("Add transaction")} onClick={onAdd}>
+              <PlusIcon aria-hidden="true" weight="bold" />
+            </button>
+          ) : null}
           <nav className={s.tabbar} aria-label={t("Tabs")} style={{ "--tabs": tabs.length + 1 } as CSSProperties}>
             {tabs.map((item) => (
               <Link
@@ -244,18 +257,20 @@ export function AppFrame({
                 </button>
               }
             >
-              {moreGroups.map((links, index) => (
-                <Fragment key={index}>
-                  {index ? <MenuSeparator /> : null}
-                  {links}
-                </Fragment>
-              ))}
-              {moreGroups.length ? <MenuSeparator /> : null}
-              <MenuLink to="/settings" icon={GearIcon}>{t("Settings")}</MenuLink>
-              {isAdmin ? (
-                <MenuLink to="/admin" icon={ShieldCheckIcon}>{t("Admin")}</MenuLink>
-              ) : null}
-              <MenuItem icon={SignOutIcon} onSelect={onSignOut}>{t("Sign out")}</MenuItem>
+              <div className={s.moreGrid}>
+                {moreColumns.map((column) => (
+                  <div key={column[0].items[0].to}>
+                    {column.map((block) => (
+                      <div key={block.items[0].to} role="group" aria-label={block.label} className={s.moreBlock}>
+                        {block.label ? <div className={s.moreLabel}>{block.label}</div> : null}
+                        {block.items.map((item) => (
+                          <MenuLink key={item.to} to={item.to} icon={item.icon}>{item.label}</MenuLink>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </Menu>
           </nav>
           <ToastHost />

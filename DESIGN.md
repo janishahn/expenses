@@ -24,7 +24,7 @@ The app uses bundled Phosphor icons and never loads remote assets.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
   zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
   with three sub-items, Activity, Dividends, and Year summary; where they stand
-  without it, in More and the tab picker, they read Portfolio activity,
+  without it, in the tab picker, they read Portfolio activity,
   Portfolio dividends, and Portfolio year. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
   Reports, Digest, Assistant). A collapsed group still lists the current page.
@@ -37,8 +37,10 @@ The app uses bundled Phosphor icons and never loads remote assets.
   to right: page views as a segmented control (such as Commitments/Audit on
   Recurring), the period control, then filter pills; the Filter button and
   sort menu sit at the right end. No H1, hero, page intro, or tab strip.
-- Create actions are contextual. "Add transaction" lives on Transactions; there
-  is no global compose button and the dashboard has no create action.
+- Create actions are contextual. On desktop "Add transaction" lives on
+  Transactions; there is no global compose button and the dashboard has no
+  create action. On mobile a round + at the bottom right of Dashboard and
+  Transactions opens it, as in the iOS app.
 
 ## Depth and Surfaces
 
@@ -181,7 +183,9 @@ These tokens, the money colors, and number formatting are shared with iOS.
 
 - Every ledger is a complete, flat list in one sheet. Day bands group rows by
   date and show the day's net.
-- One row height per layout: 36px desktop, 44px mobile. Single line always.
+- One row height per layout: 36px desktop, 44px mobile. Single line always,
+  with two exceptions on mobile, where one line would cut both texts: a
+  suggested match in Reconcile and a budget take two.
 - Desktop columns in order: checkbox (on hover), category glyph, title, category,
   tags (two, then `+N`), markers (receipt, location, reimbursed), amount.
 - A reimbursed expense's amount is its net after reimbursements, with the charged
@@ -277,8 +281,13 @@ button named for the record ("Add transaction", "Add budget"). A failed
 create outlines each invalid field, and the footer shows the first error
 beside the buttons.
 
+Closing a create dialog discards the entry at once, without a question.
+
 Add transaction also shows template chips above the amount and Notes below the
-chips.
+chips. Once a title is typed, up to three earlier titles that match take the
+place of the templates; picking one fills the title and its category, never the
+amount. The date chip offers Today, Yesterday, and the day before, which set the
+date and close, above the date field.
 
 ## Charts
 
@@ -433,10 +442,11 @@ figures never shrink below 16px.
 - **Dashboard.** Strip: Balance, Income, Spent, Net, Budget pace (the state,
   with the projected total as its detail, while the month runs). Each change
   names its window. Then Balance and Recent side by side, Spending by category full width, Category share and
-  Budgets side by side, Durable purchases. No create action. The header holds
+  Budgets side by side, Durable purchases. The header holds
   the privacy toggle. On mobile a summary card replaces the strip: Spent with its
   comparison, the overall budget (bar, left, projected total) when one
-  is set, then Balance, Income, and Net in one row. Then Budgets, Recent,
+  is set, then Balance, Income, and Net in one row, which wraps when the amounts
+  are too wide for it. Then Budgets, Recent,
   Balance, Spending by category, Category share as a small ring with its five
   largest shares, and Durable purchases. With the portfolio on too, Net worth
   follows Balance and Recent (Balance on mobile), with Open in Portfolio and
@@ -456,7 +466,8 @@ figures never shrink below 16px.
   Projected (while the month runs). Overall pace chart. One list with Monthly
   and Annual bands; each row shows the bar with the projected tick and "left"
   or "over", with "Over pace" under it while the month runs; a row adjusted for
-  the month carries a sliders flag ("Adjusted from 450 €"). The peek shows the
+  the month carries a sliders flag ("Adjusted from 450 €"). On mobile the bar
+  sits below the name with the budget's amount at its end. The peek shows the
   amount, Usually when adjusted, Applies to, Projected (while the month runs,
   in `over` when over pace), daily allowance, the pace chart, and top spending
   days. The Dashboard's Budgets rows show the same tick and "Over pace", and
@@ -474,7 +485,7 @@ figures never shrink below 16px.
   the rest of this month: "Dec–Jan"), and an Adjustments card with an Add
   menu, a 340px column beside the others that moves below them when the page
   is under 1100px wide. The adjustments last for the browser tab.
-- **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
+- **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter; on mobile the toggle is a switch in Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
   Recurring split. The strip and Income and expenses follow the period and
   Filter; Income and expenses charts every month of the period from the first
@@ -757,12 +768,16 @@ figures never shrink below 16px.
   a preview shows rows, date range, new and already-imported counts, and the
   first rows before "Import 124 rows". An invalid row is named and nothing is
   imported. On mobile, row actions live in the peek; Match all stays in the
-  band.
+  band. A suggested match there stacks the bank row above the transaction, both
+  in the same weight and joined by a short line, with the shared amount once;
+  the card terminal's place ("//BERLIN/DE") drops from the bank row's name.
 - **Settings and Admin** share one shell: a section list (Account, Appearance,
   Modules; Data: Categorization, Assistant, Balance snapshots, Depots, Import
   and export; Server: Health, Maintenance, AI, AI usage, Logs, System) and one
   section at a time. Sections of a module that is off hide. On desktop the section list replaces the sidebar, headed by "Back to
-  app"; on mobile it is a horizontal chip row. Settings save on change; there
+  app"; on mobile Settings opens as a list of the sections, grouped the same way,
+  with a section's current value at the right end where one value sums it up; each
+  section is its own page with a Settings breadcrumb. Settings save on change; there
   is no Save button. Server sections need the admin password, shown as a
   single locked card. Health shows current readings, without history. Balance
   snapshots record a known balance at a moment;
@@ -932,8 +947,15 @@ movement; the working highlight becomes a slow fade.
   with the portfolio alone. Each user picks the tabs in Settings › Appearance;
   the choice is stored on the server. When switching Expenses off leaves a
   choice without Portfolio, Portfolio leads what is left. More opens a navigation sheet with every
-  other page, in the sidebar's groups with a separator between them.
-- Menus, filters, and dialogs become bottom sheets.
+  other page in two columns, one titled block per sidebar group. Sign out is in
+  Settings › Account only.
+- Menus, filters, and dialogs become bottom sheets. A filter sheet is titled
+  Filter, with Clear beside the title while a filter is set.
+- The round + floats over the list, whose end scrolls clear of it. It hides with
+  the tab bar.
+- Paired short fields (type and date, shares and price) share a line in the
+  booking sheet. The receipt viewer's zoom and download sit in a bar below the
+  receipt.
 - One bottom-anchored layer at a time. The tab bar hides while the bulk bar or a
   sheet is showing, and while an input has focus or the keyboard is open.
 - Sheets anchor to the bottom edge and pad for the safe area.
@@ -990,15 +1012,15 @@ themes. Omit `--routes` for all pages.
 `ui/src/components/ui/` and nothing else visual: `AppFrame`, `Panel`, `Sheet`,
 `ChartCard` with the charts `LineChart`, `ColumnChart`, `StackedBands`, `Donut`,
 `BudgetBar`, and `WeekdayBars` and the grids `MonthGrid`, `BudgetGrid`, and
-`DayCalendar`, `LedgerRow` with its column-head `HeadToggle`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
-`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover` with its `Term`, `Tooltip`, `Dialog`, `EntryDialog`,
+`DayCalendar`, `LedgerRow` with its column-head `HeadToggle` and its mobile `PairRow` and `RowNote`, `DayBand`, `MetricStrip` with its mobile `SummaryCard`, `ViewRow`, `PeriodControl`,
+`MonthPicker`, `Menu` with its right-click `ContextMenu`, `Popover` with its `Term` and `PopoverChoices`, `Tooltip`, `Dialog`, `EntryDialog`,
 `BottomSheet`, `BulkBar`, `Peek` with its `PeekLayout` and `AsideLayout`,
 `PropertyList`, `SettingsShell`, `Notes`, `ReceiptSection`, `ReceiptViewer`,
 `LocationMap`, `PrintLedger`, `Amount` with its `AmountRange`, `Gain`, and `PercentChange`,
 `CategoryGlyph` with its `InstrumentGlyph`, `SuggestionBox`, the Assistant's `ChatThread`, `ChatTurn`,
 `ChatBubble`, `ChatMarkdown`, `ChatActivity`, `ChatActions`, `ChatRecent`,
 `ChatRecentMenu`, `ChatApproval`, and `ChatComposer`, and the controls `Button` with its in-page `JumpLink`, `IconButton`, `SegmentedControl`,
-`Switch`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField`,
+`Switch` with its `SwitchField`, `Checkbox`, `Radio` with its category `PaletteRadio`, `Pill`, `TagChip`, `SortMenu`, `TextField` with its `FieldPair`,
 `Field`, `Combobox`, `EmptyState`, `Status`, and `Toast`. Confirmations are a
 `Dialog` variant; loading and failed pages are `Panel` variants, and a failed page
 shows `ServerReceipt` while the server does not answer. A visual difference is a variant on the

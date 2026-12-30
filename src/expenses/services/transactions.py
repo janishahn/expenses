@@ -744,6 +744,45 @@ class TransactionService:
             or 0
         )
 
+    def title_suggestions(
+        self, query: str, type: TransactionType, limit: int = 3
+    ) -> list[tuple[str, int]]:
+        words = " ".join(query.casefold().split())
+        if not words:
+            return []
+        rows = self.session.execute(
+            select(
+                Transaction.title,
+                Transaction.category_id,
+                func.count(Transaction.id),
+                func.max(Transaction.occurred_at),
+            )
+            .where(
+                Transaction.user_id == self.user_id,
+                Transaction.deleted_at.is_(None),
+                Transaction.type == type,
+                Transaction.title.isnot(None),
+            )
+            .group_by(Transaction.title, Transaction.category_id)
+        )
+        found: dict[str, tuple[int, datetime, str, int]] = {}
+        for title, category_id, count, latest in rows:
+            folded = " ".join(title.casefold().split())
+            if f" {words}" not in f" {folded}":
+                continue
+            total, newest, shown, category = found.get(
+                folded, (0, datetime.min, title, category_id)
+            )
+            if latest >= newest:
+                newest, shown, category = latest, title, category_id
+            found[folded] = (total + count, newest, shown, category)
+        ranked = sorted(
+            found.items(),
+            key=lambda entry: (entry[0].startswith(words), *entry[1][:2]),
+            reverse=True,
+        )
+        return [(title, category) for _, (_, _, title, category) in ranked[:limit]]
+
     def deleted(self, limit: int = 200, offset: int = 0) -> list[Transaction]:
         stmt = (
             select(Transaction)

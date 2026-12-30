@@ -87,6 +87,20 @@ export function phoneTabs(stored: PhoneTab[] | null | undefined, modules: Module
   return [...pick(["portfolio"]), ...chosen].slice(0, 4)
 }
 
+export type NavBlock = { label?: string; items: Array<Pick<NavItem, "to" | "label" | "icon">> }
+
+export function balanceBlocks(blocks: NavBlock[]): NavBlock[][] {
+  const columns: NavBlock[][] = [[], []]
+  const heights = [0, 0]
+  for (const block of blocks) {
+    if (!block.items.length) continue
+    const shorter = heights[1] < heights[0] ? 1 : 0
+    columns[shorter].push(block)
+    heights[shorter] += block.items.length + (block.label ? 1 : 0)
+  }
+  return columns.filter((column) => column.length > 0)
+}
+
 const PORTFOLIO_SUBPAGES = PORTFOLIO_ITEMS.slice(1).map((item) => item.to)
 
 export function isActive(to: string, pathname: string): boolean {

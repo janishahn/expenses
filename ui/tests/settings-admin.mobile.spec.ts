@@ -21,6 +21,7 @@ test.describe("Settings and administration (mobile)", () => {
     await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked()
     await page.reload()
     await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked()
+    await page.getByRole("link", { name: "Einstellungen", exact: true }).tap()
     await page.getByRole("link", { name: "Import und Export", exact: true }).tap()
     await expect(page).toHaveURL("/settings/data")
 

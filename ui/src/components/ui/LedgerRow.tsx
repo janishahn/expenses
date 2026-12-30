@@ -178,18 +178,45 @@ export function Row({
   children,
   dim = false,
   controls = false,
+  stacked = false,
   contextMenu,
   ...props
 }: RowProps & {
   controls?: boolean
+  stacked?: boolean
   contextMenu?: ReactNode
 }) {
   const row = (
-    <div className={clsx(s.row, dim && s.rowDim, controls && s.rowControls)} style={columnStyle(props)} {...rowProps(props)}>
+    <div className={clsx(s.row, dim && s.rowDim, controls && s.rowControls, stacked && s.rowStacked)} style={columnStyle(props)} {...rowProps(props)}>
       {children}
     </div>
   )
   return contextMenu ? <ContextMenu items={contextMenu}>{row}</ContextMenu> : row
+}
+
+const PAIR_COLUMNS: Columns = { columns: "18px minmax(0, 1fr) auto" }
+
+export function PairRow({
+  first,
+  second,
+  amount,
+  ...props
+}: Omit<RowProps, keyof Columns | "children"> & {
+  first: { glyph: ReactNode; title: string }
+  second: { glyph: ReactNode; title: string }
+  amount: ReactNode
+}) {
+  return (
+    <Row {...PAIR_COLUMNS} {...props} stacked>
+      <span className={s.pairLink}>{first.glyph}</span>
+      <Cell>{first.title}</Cell>
+      <span className={s.pairAmount}>
+        <AmountCell>{amount}</AmountCell>
+      </span>
+      {second.glyph}
+      <Cell>{second.title}</Cell>
+    </Row>
+  )
 }
 
 export function RowEndControl({ children }: { children: ReactNode }) {
@@ -365,6 +392,10 @@ export function LedgerRow({
 
 export function RowFlags({ children, hide }: { children: ReactNode; hide?: "narrow" }) {
   return <span className={clsx(s.flags, hide === "narrow" && [s.hideNarrow, s.hideMobile])}>{children}</span>
+}
+
+export function RowNote({ children }: { children: ReactNode }) {
+  return <span className={s.rowNote}>{children}</span>
 }
 
 export function AmountPrefix({ children }: { children: ReactNode }) {

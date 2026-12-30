@@ -3109,6 +3109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Api Transaction Titles */
+        get: operations["api_transaction_titles_api_transactions_titles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions/uncategorized": {
         parameters: {
             query?: never;
@@ -8220,6 +8237,18 @@ export interface components {
             state: "active" | "done";
             /** Text */
             text: string;
+        };
+        /** TitleSuggestionOut */
+        TitleSuggestionOut: {
+            /** Category Id */
+            category_id: number;
+            /** Title */
+            title: string;
+        };
+        /** TitleSuggestionsOut */
+        TitleSuggestionsOut: {
+            /** Titles */
+            titles: components["schemas"]["TitleSuggestionOut"][];
         };
         /** ToolItem */
         ToolItem: {
@@ -14735,6 +14764,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionsSummaryOut"];
+                };
+            };
+        };
+    };
+    api_transaction_titles_api_transactions_titles_get: {
+        parameters: {
+            query: {
+                q: string;
+                type: components["schemas"]["TransactionType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleSuggestionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

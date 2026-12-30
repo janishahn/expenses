@@ -116,6 +116,15 @@ class TransactionsResponseOut(TransactionPageOut[TransactionListItemOut]):
     pass
 
 
+class TitleSuggestionOut(OutModel):
+    title: str
+    category_id: int
+
+
+class TitleSuggestionsOut(OutModel):
+    titles: list[TitleSuggestionOut]
+
+
 class DeletedTransactionOut(OutModel):
     id: int
     date: date

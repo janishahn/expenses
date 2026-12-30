@@ -1,6 +1,6 @@
 import { t } from "../i18n/messages"
 import { categoryLabel } from "./categories"
-import { useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowBendUpLeftIcon } from "@phosphor-icons/react/ArrowBendUpLeft"
 import { CalendarBlankIcon } from "@phosphor-icons/react/CalendarBlank"
@@ -14,7 +14,7 @@ import { Button } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
 import { EntryAmount, EntryChips, EntryDialog, EntryName, EntryNotes } from "../components/ui/EntryDialog"
 import { Pill } from "../components/ui/Pill"
-import { Popover, PopoverActions } from "../components/ui/Popover"
+import { Popover, PopoverActions, PopoverChoices } from "../components/ui/Popover"
 import { RECEIPT_ACCEPT } from "../components/ui/receipt-file"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Field, FieldGrid, TextField } from "../components/ui/TextField"
@@ -24,13 +24,17 @@ import { apiFetch, apiFetchFormData, getApiErrorMessage } from "./api"
 import type { CategoriesResponse, TagsResponse, TemplateRow, TemplatesResponse } from "./api-types"
 import {
   currentLocalDateTime,
+  daysAgo,
   invalidateTransactionData,
   occurredChipLabel,
   parseAmountCents,
+  relativeDayLabel,
+  useSettledSearch,
   type TransactionType,
 } from "./transactions"
 import type { components } from "./api-schema"
 
+type TitleSuggestion = components["schemas"]["TitleSuggestionOut"]
 type FieldErrors = { amount?: string; title?: string; form?: string }
 
 function sameName(a: string, b: string): boolean {
@@ -77,6 +81,49 @@ function TemplatePills({
   )
 }
 
+function useTitlePills({
+  open,
+  type,
+  title,
+  categoryId,
+  categories,
+  onApply,
+}: {
+  open: boolean
+  type: TransactionType
+  title: string
+  categoryId: number | null
+  categories: CategoriesResponse["categories"]
+  onApply: (suggestion: TitleSuggestion) => void
+}): ReactNode {
+  const [shown, setShown] = useState(false)
+  const search = useSettledSearch(title)
+  const { data } = useQuery({
+    queryKey: ["transactions", "titles", type, search],
+    queryFn: () =>
+      apiFetch<components["schemas"]["TitleSuggestionsOut"]>(`/api/transactions/titles?${new URLSearchParams({ type, q: search })}`),
+    enabled: open && search.length > 1,
+  })
+  const typed = title.length > 1 && search.length > 1
+  const suggestions = typed ? (data?.titles ?? []).filter((entry) => entry.title !== title || entry.category_id !== categoryId) : []
+  const keepRow = open && (shown || suggestions.length > 0)
+  if (keepRow !== shown) setShown(keepRow)
+  if (!keepRow) return undefined
+  if (!suggestions.length) return null
+  return suggestions.map((suggestion) => {
+    const category = categories.find((entry) => entry.id === suggestion.category_id)
+    return (
+      <Pill
+        key={suggestion.title}
+        leading={<CategoryGlyph color={category?.color} icon={category?.icon} name={category?.name ?? suggestion.title} />}
+        onClick={() => onApply(suggestion)}
+      >
+        {suggestion.title}
+      </Pill>
+    )
+  })
+}
+
 function DateChip({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -102,6 +149,21 @@ function DateChip({ value, onChange }: { value: string; onChange: (value: string
       }
     >
       <form onSubmit={submit}>
+        <PopoverChoices>
+          {[0, 1, 2].map(daysAgo).map((day) => (
+            <Pill
+              key={day}
+              set={value.startsWith(day)}
+              aria-pressed={value.startsWith(day)}
+              onClick={() => {
+                onChange(`${day}${value.slice(10)}`)
+                setOpen(false)
+              }}
+            >
+              {relativeDayLabel(day)}
+            </Pill>
+          ))}
+        </PopoverChoices>
         <FieldGrid narrow>
           <Field label={t("Date")}>
             <TextField type="datetime-local" required autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
@@ -155,6 +217,14 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
   )
   const category = categories.find((entry) => entry.id === categoryId) ?? null
   const templates = templatesData?.templates ?? []
+
+  const applySuggestion = (suggestion: TitleSuggestion) => {
+    setTitle(suggestion.title)
+    if (categories.some((entry) => entry.id === suggestion.category_id)) setCategoryId(suggestion.category_id)
+    setErrors((current) => ({ ...current, title: undefined }))
+    if (!amount) window.setTimeout(() => amountRef.current?.focus(), 0)
+  }
+  const titlePills = useTitlePills({ open, type, title: title.trim(), categoryId, categories, onApply: applySuggestion })
 
   const date = occurredAt.slice(0, 10)
   const scheduledTags = (tagsData?.tags ?? [])
@@ -268,7 +338,8 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
         />
       }
       templates={
-        templates.length ? (
+        titlePills ||
+        (templates.length ? (
           <TemplatePills
             templates={templates}
             onApply={applyTemplate}
@@ -277,7 +348,9 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
               navigate("/templates")
             }}
           />
-        ) : null
+        ) : (
+          titlePills
+        ))
       }
       submitLabel={t("Add transaction")}
       onSubmit={() => void submit()}

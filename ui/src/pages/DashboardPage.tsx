@@ -869,6 +869,7 @@ function DashboardPage() {
             <Popover
               form
               label={t("Filter")}
+              sheetHeading={{ onClear: tagIds.length ? () => setTagFilter(tagMode, []) : undefined }}
               align="end"
               trigger={
                 <Pill

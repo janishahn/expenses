@@ -87,7 +87,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
     const more = page.getByRole("dialog", { name: "More" })
     await expect(more.getByRole("link", { name: "Transactions", exact: true })).toBeVisible()
-    await expect(more.getByRole("link", { name: "Portfolio activity" })).toBeVisible()
+    await expect(more.getByRole("link", { name: "Activity", exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(more).toBeHidden()
 

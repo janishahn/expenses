@@ -67,7 +67,7 @@ test.describe("Navigation (mobile)", () => {
       {
         label: "Admin",
         path: "/admin/elevate?redirect=%2Fadmin",
-        heading: "Admin",
+        heading: "Health",
       },
     ]
 

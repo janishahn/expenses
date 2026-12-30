@@ -52,6 +52,7 @@ test.describe.serial("Authentication surfaces (mobile)", () => {
     await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
     await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Settings" }).click()
     await expect(page.locator("main h1")).toHaveText("Settings")
+    await page.getByRole("link", { name: /^Account/ }).click()
 
     await page.getByRole("button", { name: "Sign out" }).click()
     await expect(page).toHaveURL(/\/login(?:\?|$)/)

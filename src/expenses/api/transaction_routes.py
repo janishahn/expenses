@@ -30,6 +30,7 @@ from expenses.schemas.transactions import (
     CategorySuggestionDismissIn,
     DeletedTransactionsResponseOut,
     PermanentDeleteTransactionOut,
+    TitleSuggestionsOut,
     TransactionDetailOut,
     TransactionIdsIn,
     TransactionIn,
@@ -179,6 +180,23 @@ def _resolve_bulk_transactions(
         kept = [row for row in rows if row.category_id == expected_category_id]
         return kept, len(rows) - len(kept)
     return rows, 0
+
+
+@router.get("/api/transactions/titles", response_model=TitleSuggestionsOut)
+def api_transaction_titles(
+    request: Request,
+    q: str = Query(..., max_length=200),
+    type: TransactionType = Query(...),
+    db: Session = Depends(get_db),
+):
+    user_id = _require_current_user_id(request, db)
+    titles = TransactionService(db, user_id=user_id).title_suggestions(q, type)
+    return {
+        "titles": [
+            {"title": title, "category_id": category_id}
+            for title, category_id in titles
+        ]
+    }
 
 
 @router.get("/api/transactions/deleted", response_model=DeletedTransactionsResponseOut)

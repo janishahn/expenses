@@ -1,8 +1,9 @@
 import { t } from "../../i18n/messages"
-import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react"
+import { useLayoutEffect, type FormEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Icon } from "@phosphor-icons/react"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
+import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
 import { useFrameSidebar } from "./frame-context"
@@ -50,15 +51,6 @@ export function SettingsShell({
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
-  const chipsRef = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const chips = chipsRef.current
-    const chip = chips?.querySelector<HTMLElement>("[aria-current='page']")
-    if (!chips || !chip) return
-    if (chip.offsetLeft < chips.scrollLeft || chip.offsetLeft + chip.offsetWidth > chips.scrollLeft + chips.clientWidth) {
-      chips.scrollLeft = chip.offsetLeft - 8
-    }
-  }, [current, isDesktop])
   const sidebar = useFrameSidebar()
   const { setOverridden } = sidebar
   useLayoutEffect(() => {
@@ -102,13 +94,38 @@ export function SettingsShell({
     )
   }
   return (
-    <Panel title={page ?? title} parents={parents} actions={actions} layout="fill" peekOpen={Boolean(peek)}>
-      <div className={s.settings}>
-        <nav ref={chipsRef} aria-label={t("{title} sections", { title })} className={s.snav}>
-          <SectionLinks groups={groups} current={current} />
-        </nav>
-        {body}
-      </div>
+    <Panel
+      title={page ?? currentLabel}
+      parents={parents ?? [{ label: t("Settings"), to: "/settings" }]}
+      actions={actions}
+      layout="fill"
+      peekOpen={Boolean(peek)}
+    >
+      <div className={s.settings}>{body}</div>
+    </Panel>
+  )
+}
+
+export function SettingsList({ groups, values }: { groups: SettingsGroup[]; values: Partial<Record<string, ReactNode>> }) {
+  return (
+    <Panel title={t("Settings")}>
+      <nav aria-label={t("{title} sections", { title: t("Settings") })} className={s.slist}>
+        {groups.map((group) => (
+          <div key={group.label ?? ""} role="group" aria-label={group.label}>
+            {group.label ? <div className={s.snavGroup}>{group.label}</div> : null}
+            <div className={s.card}>
+              {group.sections.map((section) => (
+                <Link key={section.key} to={section.to} className={s.slink}>
+                  <section.icon aria-hidden="true" />
+                  <span className={s.cell}>{section.label}</span>
+                  <span className={clsx(s.cell, s.muted)}>{values[section.key]}</span>
+                  <CaretRightIcon aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
     </Panel>
   )
 }

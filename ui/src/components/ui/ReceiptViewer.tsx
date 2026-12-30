@@ -1,5 +1,5 @@
 import { t } from "../../i18n/messages"
-import { useState, type KeyboardEvent, type SyntheticEvent } from "react"
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
@@ -40,10 +40,18 @@ export function ReceiptViewer({
   const { ref: dragRef, overlayRef, handleProps: dragHandleProps, beforeClose } = useSheetDrag(!isDesktop, () => onOpenChange(false))
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit" })
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
-  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [broken, setBroken] = useState<number | null>(null)
   const [opener, setOpener] = useState(() => ({ open, element: open ? document.activeElement : null }))
   if (opener.open !== open) setOpener({ open, element: open ? document.activeElement : opener.element })
+  const centre = useRef<{ x: number; y: number } | null>(null)
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    if (!stage || !centre.current) return
+    stage.scrollLeft = centre.current.x * stage.scrollWidth - stage.clientWidth / 2
+    stage.scrollTop = centre.current.y * stage.scrollHeight - stage.clientHeight / 2
+    centre.current = null
+  }, [zoom])
   const file = files[index] ?? files[0]
   if (!file) return null
   const showsImage = !file.pdf && broken !== file.id
@@ -54,11 +62,19 @@ export function ReceiptViewer({
     onIndexChange((next + files.length) % files.length)
   }
   const fitScale = () => {
+    const stage = stageRef.current
     if (!natural || !stage) return 1
     return Math.min((stage.clientWidth - 24) / natural.width, (stage.clientHeight - 24) / natural.height, 1)
   }
   const zoomBy = (factor: number) => {
     if (!natural) return
+    const stage = stageRef.current
+    centre.current = stage
+      ? {
+          x: (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth,
+          y: (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight,
+        }
+      : null
     const current = zoom.mode === "fit" ? fitScale() : zoom.scale
     const scale = Math.min(Math.max(current * factor, fitScale() / 2), MAX_SCALE)
     setZoom({ mode: "scale", scale, width: Math.round(natural.width * scale) })
@@ -72,6 +88,37 @@ export function ReceiptViewer({
     if (event.key === "ArrowLeft") show(index - 1)
     else if (event.key === "ArrowRight") show(index + 1)
   }
+
+  const pager =
+    files.length > 1 ? (
+      <>
+        <IconButton icon={CaretLeftIcon} label={t("Previous file")} onClick={() => show(index - 1)} />
+        <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: files.length })}</span>
+        <IconButton icon={CaretRightIcon} label={t("Next file")} onClick={() => show(index + 1)} />
+      </>
+    ) : null
+  const zoomTools = showsImage ? (
+    <>
+      <IconButton icon={MagnifyingGlassMinusIcon} label={t("Zoom out")} onClick={() => zoomBy(1 / ZOOM_STEP)} />
+      <Button variant="ghost" aria-pressed={zoom.mode === "fit"} onClick={() => setZoom({ mode: "fit" })}>{t("Fit")}</Button>
+      <IconButton icon={MagnifyingGlassPlusIcon} label={t("Zoom in")} onClick={() => zoomBy(ZOOM_STEP)} />
+    </>
+  ) : null
+  const download = <IconButton icon={DownloadSimpleIcon} label={t("Download")} onClick={() => downloadFile(file)} />
+  const tools = isDesktop ? (
+    <>
+      {pager}
+      {pager ? <span className={s.vwDiv} /> : null}
+      {zoomTools}
+      {download}
+    </>
+  ) : (
+    <div className={s.vwTools}>
+      <span>{pager}</span>
+      <span>{zoomTools}</span>
+      <span>{download}</span>
+    </div>
+  )
 
   return (
     <DialogPrimitive.Root
@@ -106,27 +153,12 @@ export function ReceiptViewer({
             <DialogPrimitive.Title className={s.vwName}>{file.name}</DialogPrimitive.Title>
             <span className={s.sz}>{formatFileSize(file.sizeBytes)}</span>
             <span className={s.sp} />
-            {files.length > 1 ? (
-              <>
-                <span className={clsx(s.muted, s.tab)}>{t("{value} of {length}", { value: index + 1, length: files.length })}</span>
-                <IconButton icon={CaretLeftIcon} label={t("Previous file")} onClick={() => show(index - 1)} />
-                <IconButton icon={CaretRightIcon} label={t("Next file")} onClick={() => show(index + 1)} />
-                <span className={s.vwDiv} />
-              </>
-            ) : null}
-            {!showsImage ? null : (
-              <>
-                <IconButton icon={MagnifyingGlassMinusIcon} label={t("Zoom out")} onClick={() => zoomBy(1 / ZOOM_STEP)} />
-                <Button variant="ghost" aria-pressed={zoom.mode === "fit"} onClick={() => setZoom({ mode: "fit" })}>{t("Fit")}</Button>
-                <IconButton icon={MagnifyingGlassPlusIcon} label={t("Zoom in")} onClick={() => zoomBy(ZOOM_STEP)} />
-              </>
-            )}
-            <IconButton icon={DownloadSimpleIcon} label={t("Download")} onClick={() => downloadFile(file)} />
+            {isDesktop ? tools : null}
             <DialogPrimitive.Close asChild>
               <IconButton icon={XIcon} label={t("Close")} tooltip={false} />
             </DialogPrimitive.Close>
           </div>
-          <div ref={setStage} className={s.vwStage}>
+          <div ref={stageRef} className={s.vwStage}>
             {file.pdf ? (
               <iframe key={file.id} src={file.fileUrl} title={file.name} />
             ) : !showsImage ? (
@@ -148,6 +180,7 @@ export function ReceiptViewer({
               </div>
             )}
           </div>
+          {isDesktop ? null : tools}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

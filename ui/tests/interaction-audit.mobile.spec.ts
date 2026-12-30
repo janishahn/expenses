@@ -91,7 +91,7 @@ test.describe("Mobile interaction audit", () => {
       ["Insights tab", tabs.getByRole("link", { name: "Insights" })],
       ["More tab", tabs.getByRole("button", { name: "More" })],
       ["Transactions Search", header.getByRole("button", { name: "Search", exact: true })],
-      ["Transactions Add", header.getByRole("button", { name: "Add transaction", exact: true })],
+      ["Transactions Add", page.getByRole("button", { name: "Add transaction", exact: true })],
       ["Transactions More actions", header.getByRole("button", { name: "More actions" })],
       ["Transactions Filter", page.getByRole("button", { name: /^Filter/ })],
       ["Transactions period", page.getByRole("button", { name: /^Period:/ })],

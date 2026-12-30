@@ -30,7 +30,7 @@ import { AmountCell, Cell, List, Row, RowActions, type Columns } from "../compon
 import { ErrorBody, LoadingBody } from "../components/ui/Panel"
 import { Pill } from "../components/ui/Pill"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
-import { SettingRow, SettingsShell } from "../components/ui/SettingsShell"
+import { SettingRow, SettingsList, SettingsShell } from "../components/ui/SettingsShell"
 import { Sheet } from "../components/ui/Sheet"
 import { Field, FieldError, FieldGrid, TextField } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
@@ -50,6 +50,8 @@ type SettingsPayload = {
   balance_anchors: BalanceAnchor[]
   ingest_token: IngestTokenMetadata | null
 }
+
+const SETTINGS_QUERY = { queryKey: ["settings"], queryFn: () => apiFetch<SettingsPayload>("/api/settings") }
 
 type CsvPreviewRow = {
   date: string
@@ -227,12 +229,14 @@ function AppearanceCard() {
 
 type AssistantSettings = components["schemas"]["AssistantSettingsOut"]
 
+const ASSISTANT_SETTINGS_QUERY = {
+  queryKey: ["assistant-settings"],
+  queryFn: () => apiFetch<AssistantSettings>("/api/assistant/settings"),
+}
+
 function AssistantCard() {
   const queryClient = useQueryClient()
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["assistant-settings"],
-    queryFn: () => apiFetch<AssistantSettings>("/api/assistant/settings"),
-  })
+  const { data, isLoading, error } = useQuery(ASSISTANT_SETTINGS_QUERY)
   const save = useMutation({
     mutationFn: (chatDays: number) =>
       apiFetch<AssistantSettings>("/api/assistant/settings", { method: "PUT", body: JSON.stringify({ chat_days: chatDays }) }),
@@ -598,14 +602,41 @@ const SECTION_ACTIONS: Partial<Record<SettingsSectionKey, ReactNode>> = {
   depots: <AddDepotAction />,
 }
 
+function PhoneSettings() {
+  const groups = useSettingsGroups()
+  const { data: settings } = useQuery(SETTINGS_QUERY)
+  const { user } = useAuth()
+  const { expenses, portfolio } = useModules()
+  const assistant = useQuery({
+    ...ASSISTANT_SETTINGS_QUERY,
+    enabled: groups.some((group) => group.sections.some((entry) => entry.key === "assistant")),
+  })
+  return (
+    <SettingsList
+      groups={groups}
+      values={{
+        account: user?.username,
+        modules: [expenses && t("Expenses"), portfolio && t("Portfolio")].filter(Boolean).join(", "),
+        categorization: settings && (settings.auto_categorization.enabled ? t("On") : t("Off")),
+        assistant: CHAT_DAYS_OPTIONS.find((option) => option.value === String(assistant.data?.chat_days))?.label,
+        snapshots: settings?.balance_anchors.length || undefined,
+      }}
+    />
+  )
+}
+
 function SettingsPage() {
-  const { section = "account" } = useParams()
+  const isDesktop = useIsDesktop()
+  const { section } = useParams()
+  return section === undefined && !isDesktop ? <PhoneSettings /> : <SettingsSectionPage section={section ?? "account"} />
+}
+
+function SettingsSectionPage({ section }: { section: string }) {
   const groups = useSettingsGroups()
   const { expenses } = useModules()
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => apiFetch<SettingsPayload>("/api/settings"),
+    ...SETTINGS_QUERY,
     refetchInterval: (query) =>
       query.state.data?.auto_categorization.enabled && query.state.data.auto_categorization.training_status === "training"
         ? 2000

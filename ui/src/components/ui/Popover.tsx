@@ -1,7 +1,7 @@
 import { useState, type PointerEvent, type ReactElement, type ReactNode } from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 import clsx from "clsx"
-import { BottomSheet } from "./BottomSheet"
+import { BottomSheet, type SheetHeading } from "./BottomSheet"
 import { useIsDesktop } from "./layout-state"
 import s from "./kit.module.css"
 
@@ -18,6 +18,7 @@ export function Popover({
   children,
   form = false,
   note = false,
+  sheetHeading,
   onPointerEnter,
   onPointerLeave,
   className,
@@ -30,6 +31,7 @@ export function Popover({
   children: ReactNode | ((close: () => void) => ReactNode)
   form?: boolean
   note?: boolean
+  sheetHeading?: SheetHeading
   onPointerEnter?: (event: PointerEvent) => void
   onPointerLeave?: (event: PointerEvent) => void
   className?: string
@@ -44,7 +46,7 @@ export function Popover({
   const content = typeof children === "function" ? <PopoverContent render={children} close={() => setOpen(false)} /> : children
   if (!isDesktop && !note) {
     return (
-      <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} form={form}>
+      <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} form={form} heading={sheetHeading}>
         {content}
       </BottomSheet>
     )
@@ -69,6 +71,10 @@ export function Popover({
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
   )
+}
+
+export function PopoverChoices({ children }: { children: ReactNode }) {
+  return <div className={s.popoverChoices}>{children}</div>
 }
 
 export function PopoverActions({ start, children }: { start?: ReactNode; children: ReactNode }) {
