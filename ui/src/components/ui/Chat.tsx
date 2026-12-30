@@ -971,6 +971,12 @@ export const ChatComposer = forwardRef<
     onDraftChange(next)
   }
   const reply = (part: DraftPart) => {
+    const field = part === main ? inputRef.current : partsRef.current?.querySelector<HTMLTextAreaElement>(`textarea[data-part="${part.id}"]`)
+    if (field) {
+      field.focus()
+      field.setSelectionRange(part.text.length, part.text.length)
+      return
+    }
     caretRef.current = { part: part.id, at: part.text.length }
     setOpenPart(part.id)
   }

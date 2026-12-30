@@ -1437,6 +1437,7 @@ button.actHead { cursor: pointer; }
   .composer { padding: 0 16px 8px; }
   .frame[data-bottom-layer] .composer { padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom) - (100dvh - var(--vvh, 100dvh)))); }
   .send::before, .toLatest::before { content: ""; position: absolute; inset: -8px; }
+  .cmp[data-quotes] .send::before { top: 0; }
   .actHead::before { content: ""; position: absolute; inset: -10px 0; }
   .stepToggle { position: relative; }
   .stepToggle::before { content: ""; position: absolute; inset: -3px 0; }

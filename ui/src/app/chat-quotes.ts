@@ -7,7 +7,13 @@ const MAX_QUOTE_LENGTH = 1000
 export function quoteText(selected: string): string {
   const text = selected
     .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
+    .map((line) =>
+      line
+        .split("\t")
+        .map((cell) => cell.replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+        .join(" | "),
+    )
     .filter(Boolean)
     .join("\n")
   return text.length > MAX_QUOTE_LENGTH ? `${text.slice(0, MAX_QUOTE_LENGTH).trimEnd()}…` : text
