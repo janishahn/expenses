@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session, joinedload
 
 from expenses.core.clock import utc_now
 from expenses.core.localization import translate
-from expenses.core.periods import Period
 from expenses.db.models import BankStatementRow, Tag, Transaction, TransactionType
 from expenses.schemas.reconciliation import (
     BankRowsReopenItemIn,
@@ -20,7 +19,6 @@ from expenses.schemas.reconciliation import (
 )
 from expenses.schemas.transactions import TransactionIn
 from expenses.services.csv_utils import unsigned_amount_cents
-from expenses.services.metrics import MetricsService
 from expenses.services.reimbursements import ReimbursementService
 from expenses.services.rollups import recompute_monthly_rollup_for_date
 from expenses.services.transactions import TransactionService
@@ -850,9 +848,6 @@ class BankReconciliationService:
         txn.amount_cents = amount_cents
         self.session.flush()
         recompute_monthly_rollup_for_date(self.session, self.user_id, txn.date)
-        MetricsService(self.session, self.user_id)._invalidate_period_cache(
-            Period("transaction", txn.date, txn.date)
-        )
 
     def _reserved_transaction_ids(self, exclude_row_id: int | None = None) -> set[int]:
         stmt = select(BankStatementRow.matched_transaction_id).where(

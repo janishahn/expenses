@@ -371,14 +371,14 @@ function RecurringRulesPage() {
     activeExpenses
       .reduce((groups, rule) => {
         const entry = groups.get(rule.category_id) ?? { rule, perYear: 0 }
-        entry.perYear += rule.monthly_equivalent_cents * 12
+        entry.perYear += rule.yearly_equivalent_cents
         return groups.set(rule.category_id, entry)
       }, new Map<number, { rule: RecurringRule; perYear: number }>())
       .values()
   ).sort((a, b) => b.perYear - a.perYear)
   const mixFold = foldCategories(mix, (entry) => (entry.rule.category ? entry.rule.category_id : null))
   const mixOtherCents = mixFold.other.reduce((sum, entry) => sum + entry.perYear, 0)
-  const annualTotal = stats.total_monthly_expenses * 12
+  const annualTotal = stats.total_yearly_expenses
   const share = (cents: number) => formatPercent(annualTotal ? (100 * cents) / annualTotal : 0, { share: true })
 
   const ruleCount = (count: number) => count === 1 ? t("{count} rule", { count }) : t("{count} rules", { count })
@@ -442,7 +442,7 @@ function RecurringRulesPage() {
             detail: (activeExpenses.length === 1 ? t("{count} expense rule", { count: activeExpenses.length }) : t("{count} expense rules", { count: activeExpenses.length })),
           },
           { label: t("Per year"), value: <Amount cents={annualTotal} /> },
-          { label: t("Over 5 years"), value: <Amount cents={stats.total_monthly_expenses * 60} /> },
+          { label: t("Over 5 years"), value: <Amount cents={stats.total_five_year_expenses} /> },
         ]}
       />
       <ChartCard
@@ -520,10 +520,10 @@ function RecurringRulesPage() {
               <Amount cents={rule.monthly_equivalent_cents} />
             </Cell>
             <Cell align="right" tone="muted" hide="mobile">
-              <Amount cents={rule.monthly_equivalent_cents * 12} decimals={false} />
+              <Amount cents={rule.yearly_equivalent_cents} decimals={false} />
             </Cell>
             <Cell align="right" tone="muted" hide="narrow">
-              <Amount cents={rule.monthly_equivalent_cents * 60} decimals={false} />
+              <Amount cents={rule.five_year_equivalent_cents} decimals={false} />
             </Cell>
           </Row>
         ))}

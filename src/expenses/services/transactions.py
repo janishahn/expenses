@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import and_, case, delete, false, func, select
@@ -33,7 +33,6 @@ from expenses.services.common import (
     get_current_user_id,
     logger,
 )
-from expenses.services.metrics import MetricsService
 from expenses.services.reimbursements import ReimbursementService
 from expenses.services.rollups import (
     recompute_monthly_rollup,
@@ -162,9 +161,6 @@ class TransactionService:
             after_tags_json=_tag_names_json(txn.tags),
         )
         recompute_monthly_rollup_for_date(self.session, self.user_id, data.date)
-        period = Period("transaction", data.date, data.date)
-        metrics = MetricsService(self.session, self.user_id)
-        metrics._invalidate_period_cache(period)
         if commit:
             self.session.commit()
             self.session.refresh(txn)
@@ -296,15 +292,22 @@ class TransactionService:
                 after_tags_json=after_tags_json,
             )
 
-        allocations_deleted_expense_dates: list[date] = []
+        allocated_expense_dates = (
+            reimbursements.allocated_expense_dates(txn.id)
+            if (old_type, old_is_reimbursement) != (txn.type, txn.is_reimbursement)
+            else []
+        )
         if (
             old_type == TransactionType.income
             and old_is_reimbursement
             and txn.type == TransactionType.income
             and not txn.is_reimbursement
         ):
-            allocations_deleted_expense_dates = self._delete_reimbursement_allocations(
-                txn
+            self.session.execute(
+                delete(ReimbursementAllocation).where(
+                    ReimbursementAllocation.user_id == self.user_id,
+                    ReimbursementAllocation.reimbursement_transaction_id == txn.id,
+                )
             )
 
         self._check_reimbursement_totals(
@@ -317,14 +320,10 @@ class TransactionService:
             (old_date.year, old_date.month),
             (txn.date.year, txn.date.month),
         }
-        for d in allocations_deleted_expense_dates:
+        for d in allocated_expense_dates:
             months_to_recompute.add((d.year, d.month))
         for y, m in months_to_recompute:
             recompute_monthly_rollup(self.session, self.user_id, y, m)
-
-        metrics = MetricsService(self.session, self.user_id)
-        metrics._invalidate_period_cache(Period("transaction", old_date, old_date))
-        metrics._invalidate_period_cache(Period("transaction", data.date, data.date))
 
         saved_updated_at = txn.updated_at
         self.session.commit()
@@ -404,29 +403,6 @@ class TransactionService:
                 data.tags, attached=txn.tags
             )
         txn.updated_at = utc_now()
-
-    def _delete_reimbursement_allocations(self, txn: Transaction) -> list[date]:
-        expense_dates = [
-            row[0]
-            for row in self.session.execute(
-                select(Transaction.date)
-                .join(
-                    ReimbursementAllocation,
-                    ReimbursementAllocation.expense_transaction_id == Transaction.id,
-                )
-                .where(
-                    ReimbursementAllocation.user_id == self.user_id,
-                    ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-                )
-            ).all()
-        ]
-        self.session.execute(
-            delete(ReimbursementAllocation).where(
-                ReimbursementAllocation.user_id == self.user_id,
-                ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-            )
-        )
-        return expense_dates
 
     @staticmethod
     def _check_reimbursement_totals(
@@ -596,29 +572,14 @@ class TransactionService:
             txn.deleted_at = deleted_at
         self.session.flush()
         months_to_recompute: set[tuple[int, int]] = set()
+        reimbursements = ReimbursementService(self.session, self.user_id)
         for txn in transactions:
             months_to_recompute.add((txn.date.year, txn.date.month))
             if txn.type == TransactionType.income and txn.is_reimbursement:
-                expense_dates = self.session.execute(
-                    select(Transaction.date)
-                    .join(
-                        ReimbursementAllocation,
-                        ReimbursementAllocation.expense_transaction_id
-                        == Transaction.id,
-                    )
-                    .where(
-                        ReimbursementAllocation.user_id == self.user_id,
-                        ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-                    )
-                ).all()
-                for row in expense_dates:
-                    d = row[0]
+                for d in reimbursements.allocated_expense_dates(txn.id):
                     months_to_recompute.add((d.year, d.month))
         for y, m in months_to_recompute:
             recompute_monthly_rollup(self.session, self.user_id, y, m)
-        metrics = MetricsService(self.session, self.user_id)
-        for txn in transactions:
-            metrics._invalidate_period_cache(Period("transaction", txn.date, txn.date))
         if commit:
             self.session.commit()
         for txn in transactions:

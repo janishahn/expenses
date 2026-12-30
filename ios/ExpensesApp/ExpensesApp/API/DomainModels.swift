@@ -985,6 +985,8 @@ struct RecurringStats: Codable, Equatable {
     let totalMonthlyIncome: Int
     let totalMonthlyExpenses: Int
     let netMonthly: Int
+    let totalYearlyExpenses: Int
+    let totalFiveYearExpenses: Int
     let coverageRatio: Double
     let ruleCounts: RecurringRuleCounts
 
@@ -992,6 +994,8 @@ struct RecurringStats: Codable, Equatable {
         case totalMonthlyIncome = "total_monthly_income"
         case totalMonthlyExpenses = "total_monthly_expenses"
         case netMonthly = "net_monthly"
+        case totalYearlyExpenses = "total_yearly_expenses"
+        case totalFiveYearExpenses = "total_five_year_expenses"
         case coverageRatio = "coverage_ratio"
         case ruleCounts = "rule_counts"
     }
@@ -1004,6 +1008,8 @@ struct RecurringRule: Codable, Equatable, Identifiable {
     let currencyCode: String
     let amountCents: Int
     let monthlyEquivalentCents: Int
+    let yearlyEquivalentCents: Int
+    let fiveYearEquivalentCents: Int
     let categoryID: Int
     let category: CategorySummary?
     let anchorDate: Date
@@ -1023,6 +1029,8 @@ struct RecurringRule: Codable, Equatable, Identifiable {
         case currencyCode = "currency_code"
         case amountCents = "amount_cents"
         case monthlyEquivalentCents = "monthly_equivalent_cents"
+        case yearlyEquivalentCents = "yearly_equivalent_cents"
+        case fiveYearEquivalentCents = "five_year_equivalent_cents"
         case categoryID = "category_id"
         case category
         case anchorDate = "anchor_date"

@@ -57,6 +57,8 @@ def api_recurring_rules(request: Request, db: Session = Depends(get_db)):
                 "currency_code": item.rule.currency_code.value,
                 "amount_cents": item.rule.amount_cents,
                 "monthly_equivalent_cents": item.monthly_equivalent_cents,
+                "yearly_equivalent_cents": item.yearly_equivalent_cents,
+                "five_year_equivalent_cents": item.five_year_equivalent_cents,
                 "category_id": item.rule.category_id,
                 "category": (
                     {

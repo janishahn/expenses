@@ -13102,6 +13102,17 @@
             "title": "Ended",
             "type": "boolean"
           },
+          "five_year_equivalent_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Five Year Equivalent Cents"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -13165,6 +13176,17 @@
           },
           "type": {
             "$ref": "#/components/schemas/TransactionType"
+          },
+          "yearly_equivalent_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Equivalent Cents"
           }
         },
         "required": [
@@ -13174,6 +13196,8 @@
           "currency_code",
           "amount_cents",
           "monthly_equivalent_cents",
+          "yearly_equivalent_cents",
+          "five_year_equivalent_cents",
           "category_id",
           "category",
           "anchor_date",
@@ -13305,6 +13329,10 @@
           "rule_counts": {
             "$ref": "#/components/schemas/RecurringRuleCountsOut"
           },
+          "total_five_year_expenses": {
+            "title": "Total Five Year Expenses",
+            "type": "integer"
+          },
           "total_monthly_expenses": {
             "title": "Total Monthly Expenses",
             "type": "integer"
@@ -13312,12 +13340,18 @@
           "total_monthly_income": {
             "title": "Total Monthly Income",
             "type": "integer"
+          },
+          "total_yearly_expenses": {
+            "title": "Total Yearly Expenses",
+            "type": "integer"
           }
         },
         "required": [
           "total_monthly_income",
           "total_monthly_expenses",
           "net_monthly",
+          "total_yearly_expenses",
+          "total_five_year_expenses",
           "coverage_ratio",
           "expense_breakdown",
           "income_breakdown",

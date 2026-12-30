@@ -6,13 +6,11 @@ from sqlalchemy.orm import Session
 
 from expenses.core.config import get_settings
 from expenses.core.localization import translate
-from expenses.core.periods import Period
 from expenses.core.safe_regex import RegexBudget
 from expenses.db.models import Category, Transaction, TransactionType
 from expenses.schemas.common import MAX_AMOUNT_CENTS, MAX_LEDGER_DATE, MIN_LEDGER_DATE
 from expenses.services.common import get_current_user_id
 from expenses.services.csv_utils import parse_csv
-from expenses.services.metrics import MetricsService
 from expenses.services.rollups import recompute_monthly_rollup
 from expenses.services.rules import RuleService
 
@@ -97,7 +95,6 @@ class CSVService:
         preview_rows, errors = self.preview(content, max_rows=max_rows)
         if errors:
             raise ValueError("; ".join(errors))
-        dates = set()
         rule_service = RuleService(self.session, self.user_id)
         regex_budget = RegexBudget(get_settings().rule_regex_timeout_seconds * 60)
         months: set[tuple[int, int]] = set()
@@ -118,14 +115,9 @@ class CSVService:
             )
             self.session.add(txn)
             rule_service.apply_rules(txn, regex_budget=regex_budget)
-            dates.add(row["date"])
             months.add((row["date"].year, row["date"].month))
         self.session.flush()
         for y, m in months:
             recompute_monthly_rollup(self.session, self.user_id, y, m)
-        metrics = MetricsService(self.session, self.user_id)
-        for txn_date in dates:
-            period = Period("transaction", txn_date, txn_date)
-            metrics._invalidate_period_cache(period)
         self.session.commit()
         return len(preview_rows)

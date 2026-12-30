@@ -1,5 +1,4 @@
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
@@ -11,8 +10,7 @@ from expenses.api.common import (
     get_db,
     period_from_request,
 )
-from expenses.core.clock import local_today
-from expenses.core.config import get_settings
+from expenses.core.clock import local_now, local_today
 from expenses.core.periods import comparison_windows
 from expenses.db.models import TransactionType
 from expenses.schemas.dashboard import (
@@ -46,7 +44,7 @@ def _months_param(request: Request, *, default: int) -> int:
 def api_dashboard_balance_history(request: Request, db: Session = Depends(get_db)):
     user_id = _require_current_user_id(request, db)
     months = _months_param(request, default=12)
-    now = datetime.now(ZoneInfo(get_settings().timezone)).replace(tzinfo=None)
+    now = local_now().replace(tzinfo=None)
     history = BalanceAnchorService(db, user_id=user_id).month_end_history(
         months=months, now=now
     )
@@ -130,7 +128,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
     )
     balance_target = min(
         datetime.combine(period.end, datetime.max.time()),
-        datetime.now(ZoneInfo(get_settings().timezone)).replace(tzinfo=None),
+        local_now().replace(tzinfo=None),
     )
     targets = [balance_target, *metrics_service.sparkline_targets(period)]
     duration_days = (period.end - period.start).days + 1
@@ -186,18 +184,18 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
     if not has_tag_scope:
         budget_service = BudgetService(db, user_id=user_id)
         today = local_today()
-        budget_as_of = today
+        budget_month = budget_as_of = today
         if (period.start.year, period.start.month) == (
             period.end.year,
             period.end.month,
         ):
-            if period.end < today:
-                budget_as_of = period.end
-            elif period.start > today:
-                budget_as_of = period.start
-        budget_pace = budget_service.dashboard_budget_pace(today=budget_as_of)
+            budget_month = period.start
+            budget_as_of = min(period.end, today)
+        budget_pace = budget_service.dashboard_budget_pace(
+            month=budget_month, as_of=budget_as_of
+        )
         category_budget_overview = budget_service.dashboard_category_budget_overview(
-            today=budget_as_of
+            month=budget_month, as_of=budget_as_of
         )
 
     payload = {

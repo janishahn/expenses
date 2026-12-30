@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Optional, TypedDict
 
 from sqlalchemy import delete, func, or_, select
@@ -54,22 +55,10 @@ class ReimbursementService:
         if txn.is_reimbursement == is_reimbursement:
             return
 
-        affected_expense_months: set[tuple[int, int]] = set()
+        affected_expense_months = {
+            (d.year, d.month) for d in self.allocated_expense_dates(txn.id)
+        }
         if not is_reimbursement:
-            expense_dates = self.session.execute(
-                select(Transaction.date)
-                .join(
-                    ReimbursementAllocation,
-                    ReimbursementAllocation.expense_transaction_id == Transaction.id,
-                )
-                .where(
-                    ReimbursementAllocation.user_id == self.user_id,
-                    ReimbursementAllocation.reimbursement_transaction_id == txn.id,
-                )
-            ).all()
-            for row in expense_dates:
-                d = row[0]
-                affected_expense_months.add((d.year, d.month))
             self.session.execute(
                 delete(ReimbursementAllocation).where(
                     ReimbursementAllocation.user_id == self.user_id,
@@ -85,6 +74,22 @@ class ReimbursementService:
             recompute_monthly_rollup(self.session, self.user_id, y, m)
         if commit:
             self.session.commit()
+
+    def allocated_expense_dates(self, reimbursement_transaction_id: int) -> list[date]:
+        return list(
+            self.session.scalars(
+                select(Transaction.date)
+                .join(
+                    ReimbursementAllocation,
+                    ReimbursementAllocation.expense_transaction_id == Transaction.id,
+                )
+                .where(
+                    ReimbursementAllocation.user_id == self.user_id,
+                    ReimbursementAllocation.reimbursement_transaction_id
+                    == reimbursement_transaction_id,
+                )
+            )
+        )
 
     def allocated_total_for_reimbursement(
         self, reimbursement_transaction_id: int

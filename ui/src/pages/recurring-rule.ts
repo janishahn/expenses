@@ -14,6 +14,8 @@ export type RecurringRule = {
   currency_code: Currency
   amount_cents: number
   monthly_equivalent_cents: number
+  yearly_equivalent_cents: number
+  five_year_equivalent_cents: number
   category_id: number
   category: CategorySummary | null
   anchor_date: string
@@ -33,6 +35,8 @@ export type RecurringResponse = {
     total_monthly_income: number
     total_monthly_expenses: number
     net_monthly: number
+    total_yearly_expenses: number
+    total_five_year_expenses: number
     coverage_ratio: number
     rule_counts: { income: number; expense: number; total: number }
   }

@@ -830,43 +830,40 @@ class BudgetService:
             "top_spending_days": top_spending_days,
         }
 
-    def dashboard_budget_pace(
-        self, *, today: Optional[date] = None
-    ) -> dict[str, object]:
-        current = today or local_today()
-        effective = self.effective_budgets_for_month(current.year, current.month)
+    def dashboard_budget_pace(self, *, month: date, as_of: date) -> dict[str, object]:
+        effective = self.effective_budgets_for_month(month.year, month.month)
         overall = next(
             (row for row in effective if row.scope_category_id is None), None
         )
         if overall is None:
             return {}
 
-        recurring = self.recurring_charges_for_month(current.year, current.month)
+        recurring = self.recurring_charges_for_month(month.year, month.month)
         spent_by_scope = self.spent_by_category_for_month(
-            current.year, current.month, through=current
+            month.year, month.month, through=as_of
         )
         overall_progress = self._derive_progress(
             effective,
             spent_by_scope,
             recurring,
-            current.year,
-            current.month,
-            as_of=current,
+            month.year,
+            month.month,
+            as_of=as_of,
         ).get(None)
         if overall_progress is None:
             return {}
 
         sparkline_values: list[float] = []
         for offset in range(6, -1, -1):
-            target = current - timedelta(days=offset)
+            target = as_of - timedelta(days=offset)
             row = self._derive_progress(
                 effective,
                 self.spent_by_category_for_month(
-                    current.year, current.month, through=target
+                    month.year, month.month, through=target
                 ),
                 recurring,
-                current.year,
-                current.month,
+                month.year,
+                month.month,
                 as_of=target,
             ).get(None)
             sparkline_values.append(float(row["velocity_ratio"]) if row else 0.0)
@@ -886,22 +883,21 @@ class BudgetService:
         }
 
     def dashboard_category_budget_overview(
-        self, *, today: Optional[date] = None
+        self, *, month: date, as_of: date
     ) -> dict[str, object]:
-        current = today or local_today()
-        effective = self.effective_budgets_for_month(current.year, current.month)
+        effective = self.effective_budgets_for_month(month.year, month.month)
         if not effective:
             return {}
         spent_by_scope = self.spent_by_category_for_month(
-            current.year, current.month, through=current
+            month.year, month.month, through=as_of
         )
         progress = self._derive_progress(
             effective,
             spent_by_scope,
-            self.recurring_charges_for_month(current.year, current.month),
-            current.year,
-            current.month,
-            as_of=current,
+            self.recurring_charges_for_month(month.year, month.month),
+            month.year,
+            month.month,
+            as_of=as_of,
         )
 
         rows = []
