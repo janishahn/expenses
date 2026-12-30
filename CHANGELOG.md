@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-30
+
+### Added
+- Highlight part of an Assistant answer and choose Reply to quote it in your message, on the web and in the iOS app. A message can hold several quotes, each with its own reply under it.
+- New Assistant chats can get a short title generated from their first message. An admin turns on **Chat titles** in **Admin → AI**, with its own backend, model and thinking level. Until then, chats keep the first line of their first message as title.
+
+### Changed
+- On the web, the Assistant's approval cards and message box have rounder corners that match the buttons inside them, and the message box no longer shows a blue border while you type.
+
+### Fixed
+- The iPhone app no longer flashes the password form before Face ID when it opens.
+
 ## [0.11.3] - 2026-12-29
 
 ### Changed
@@ -879,7 +891,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.4...HEAD
+[0.11.4]: https://github.com/janishahn/expenses/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/janishahn/expenses/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/janishahn/expenses/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/janishahn/expenses/compare/v0.11.0...v0.11.1
