@@ -23,6 +23,7 @@ import {
   streamAssistantRetry,
 } from "../app/api"
 import type { AssistantChat, AssistantChatSummary, AssistantItem, AssistantStreamEvent, AssistantTurnStatus } from "../app/api-types"
+import { addQuote, draftMessage, EMPTY_DRAFT } from "../app/chat-quotes"
 import { copyText } from "../app/clipboard"
 import { invalidateTransactionData } from "../app/transactions"
 import { maskTextAmounts, usePrivacy } from "../app/privacy"
@@ -37,11 +38,11 @@ import {
   ChatImages,
   ChatLoadError,
   ChatMarkdown,
+  ChatMessage,
   ChatRecent,
   ChatRecentMenu,
   ChatThread,
   ChatTurn,
-  PrivateText,
   type ChatRecentEntry,
   type ChatThreadHandle,
   type ThreadScroll,
@@ -229,7 +230,7 @@ const ConversationTurn = memo(function ConversationTurn({
       <ChatTurn id={`${turn.key}-q`} from="user">
         <ChatBubble enter={turn.live}>
           {turn.images.length > 0 ? <ChatImages sources={turn.images.map((image) => image.src)} /> : null}
-          <PrivateText text={turn.userText} />
+          <ChatMessage text={turn.userText} />
         </ChatBubble>
         <ChatActions>
           <CopyButton copied={copiedKey === `${turn.key}-q`} label={t("Copy message")} onCopy={() => handleCopy(`${turn.key}-q`, turn.userText)} />
@@ -291,7 +292,7 @@ function Conversation({
   const [turns, setTurns] = useState<Turn[]>([])
   const [loading, setLoading] = useState(initialChat !== null)
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null)
-  const [input, setInput] = useState("")
+  const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [busy, setBusy] = useState(false)
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
@@ -489,7 +490,7 @@ function Conversation({
         ...prev.map(dismissPending),
         { key, userText: text, images, items: [], status: "streaming", error: null, live: true, received: false },
       ])
-      setInput("")
+      setDraft(EMPTY_DRAFT)
       setAttachments([])
       if (isDesktop) window.requestAnimationFrame(() => inputRef.current?.focus())
       const id = chatIdRef.current
@@ -498,6 +499,11 @@ function Conversation({
     },
     [blocked, isDesktop, runStream]
   )
+
+  const reply = useCallback((quote: string) => {
+    inputRef.current?.focus()
+    setDraft((prev) => addQuote(prev, quote))
+  }, [])
 
   const addImages = useCallback(
     (files: File[]) => {
@@ -584,14 +590,15 @@ function Conversation({
         announcement={privacy ? maskTextAmounts(announcement) : announcement}
         scroll={scroll}
         onLatestHiddenChange={setShowScrollToBottom}
+        onReply={reply}
       >
         {body}
       </ChatThread>
       <ChatComposer
         ref={inputRef}
-        value={input}
-        onChange={setInput}
-        onSend={() => sendMessage(input, attachments)}
+        draft={draft}
+        onDraftChange={setDraft}
+        onSend={() => sendMessage(draftMessage(draft), attachments)}
         onStop={stop}
         busy={busy}
         disabled={blocked}

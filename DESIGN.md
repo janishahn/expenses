@@ -796,6 +796,11 @@ figures never shrink below 16px.
   changes. Once decided, the buttons give way to the outcome and the answer
   continues below the card. A transaction the answer names is an underlined
   link that opens it in a peek beside the conversation; the URL names it.
+  Selecting text in a finished answer shows Reply at the selection. Each Reply
+  adds the passage to the composer as a quote with its own text field below; an
+  earlier field left empty hides until its quote is clicked. ✕, or Backspace at the start of
+  a field, removes the quote and keeps the text. Quotes clamp to two lines.
+  A selection that holds a hidden amount can't be quoted.
 - **Sign in, setup, 404.** Bare pages: a centered sheet with the app name, the
   fields, and one ink button. No marketing copy. An empty field shows its own
   error under it ("Enter your password."), never the browser's bubble.

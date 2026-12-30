@@ -28,7 +28,7 @@ struct AssistantView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openAppPage) private var openAppPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var input = ""
+    @State private var draft = AssistantDraft()
     @State private var attachments: [AssistantAttachment] = []
     @State private var sendTick = 0
     @State private var pendingQuestionID: String?
@@ -149,10 +149,14 @@ struct AssistantView: View {
                 .animation(.easeOut(duration: 0.15), value: latestBelow)
             }
             .safeAreaBar(edge: .bottom) {
-                AssistantComposer(input: $input, attachments: $attachments, send: send)
+                AssistantComposer(draft: draft, attachments: $attachments, send: send)
                     .sensoryFeedback(.impact(flexibility: .soft), trigger: sendTick)
             }
             .background(ExpensesBackground())
+            .environment(draft)
+            .onChange(of: model.assistantChatID) {
+                draft.removeAllQuotes()
+            }
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == "page" {
                     return openAppPage(String(url.absoluteString.dropFirst("page:".count))) ? .handled : .discarded
@@ -323,12 +327,12 @@ struct AssistantView: View {
     }
 
     private func send() {
-        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.isAssistantStreaming else { return }
+        guard draft.hasText, !model.isAssistantStreaming else { return }
         sendTick += 1
         withAnimation(.easeOut(duration: 0.2)) {
-            model.sendAssistantMessage(input, images: attachments.map(\.data))
+            model.sendAssistantMessage(draft.message, images: attachments.map(\.data))
         }
-        input = ""
+        draft.clear()
         attachments = []
         pinQuestion()
     }
@@ -357,13 +361,21 @@ private struct AssistantComposer: View {
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var sendSize = 34.0
     @ScaledMetric(relativeTo: .body) private var fieldInset = 5.5
-    @Binding var input: String
+    let draft: AssistantDraft
     @Binding var attachments: [AssistantAttachment]
     let send: () -> Void
     @State private var stopTick = 0
     @State private var source: ReceiptSource?
     @State private var pickError: String?
     @State private var preparing = 0
+    @State private var quotesHeight: CGFloat = 0
+    @State private var openPart: Int?
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable {
+        case main
+        case part(Int)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -374,7 +386,15 @@ private struct AssistantComposer: View {
                 FieldError(pickError)
                     .padding(.horizontal, Spacing.s)
             }
+            if draft.parts.count > 1 {
+                quotes
+            }
             field
+        }
+        .onChange(of: draft.parts.count) { before, count in
+            if count > before {
+                focus = .main
+            }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
         .padding(.leading, model.assistantAcceptsImages == true ? Spacing.s : Spacing.l)
@@ -433,6 +453,65 @@ private struct AssistantComposer: View {
         .scrollIndicators(.hidden)
     }
 
+    private var quotes: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                ForEach(draft.parts) { part in
+                    if let quote = part.quote {
+                        quoteRow(quote, of: part)
+                    }
+                    if part.id != draft.main.id, !part.text.isEmpty || focus == .part(part.id) || openPart == part.id {
+                        TextField(part.quote == nil ? "Start of the message" : "Reply to quote", text: draft.text(of: part.id), axis: .vertical)
+                            .lineLimit(1...6)
+                            .focused($focus, equals: .part(part.id))
+                            .padding(.bottom, Spacing.xs)
+                    }
+                }
+            }
+            .padding(.horizontal, Spacing.s)
+            .padding(.top, Spacing.xs)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                quotesHeight = height
+            }
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(quotesHeight, 200))
+        .onChange(of: focus) { _, focus in
+            if focus == .main {
+                openPart = nil
+            }
+        }
+    }
+
+    private func quoteRow(_ quote: String, of part: AssistantDraft.Part) -> some View {
+        HStack(alignment: .top, spacing: Spacing.s) {
+            Button {
+                if part.id == draft.main.id {
+                    focus = .main
+                } else {
+                    openPart = part.id
+                    Task { focus = .part(part.id) }
+                }
+            } label: {
+                AssistantQuote(text: shown(quote, amountsHidden: model.amountsHidden))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            Button("Remove Quote", systemImage: "xmark") {
+                if focus == .part(part.id) {
+                    focus = .main
+                }
+                draft.removeQuote(part.id)
+            }
+            .labelStyle(.iconOnly)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .expandedTouchArea(12)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var field: some View {
         HStack(alignment: .bottom, spacing: Spacing.s) {
             if model.assistantAcceptsImages == true {
@@ -456,7 +535,8 @@ private struct AssistantComposer: View {
                 .accessibilityLabel("Attach Photo")
                 .accessibilityIdentifier("assistant.attach")
             }
-            TextField("Ask anything", text: $input, axis: .vertical)
+            TextField("Ask anything", text: draft.text(of: draft.main.id), axis: .vertical)
+                .focused($focus, equals: .main)
                 .lineLimit(1...6)
                 .padding(.vertical, fieldInset)
                 .frame(minHeight: sendSize)
@@ -491,7 +571,7 @@ private struct AssistantComposer: View {
     }
 
     private var canSend: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.isAssistantStreaming
+        draft.hasText && !model.isAssistantStreaming
             && model.assistantChatState == .ready && preparing == 0
     }
 }
@@ -512,8 +592,10 @@ private func chatWhen(_ date: Date, now: Date = .now) -> String {
 
 private let textAmount = #/(?:€|\$|\bEUR|\bUSD)\s?[-−]?\d(?:[\d.,\x{00A0}\x{202F} ]*\d)?|[-−]?\d(?:[\d.,\x{00A0}\x{202F} ]*\d)?\s?(?:€|\$|EUR\b|USD\b)/#
 
+let hiddenAmount = "••••"
+
 private func shown(_ text: String, amountsHidden: Bool) -> String {
-    amountsHidden ? text.replacing(textAmount, with: "••••") : text
+    amountsHidden ? text.replacing(textAmount, with: hiddenAmount) : text
 }
 
 private struct AssistantQuestion: View {
@@ -541,8 +623,7 @@ private struct AssistantQuestion: View {
     private var bubble: some View {
         HStack {
             Spacer(minLength: 48)
-            Text(shown(text, amountsHidden: model.amountsHidden))
-                .fixedSize(horizontal: false, vertical: true)
+            message
                 .padding(.horizontal, Spacing.l)
                 .padding(.vertical, Spacing.s)
                 .background(Color.primary.opacity(scheme == .dark ? 0.08 : 0.07), in: .rect(cornerRadius: 20))
@@ -551,6 +632,22 @@ private struct AssistantQuestion: View {
                         UIPasteboard.general.string = text
                     }
                 }
+        }
+    }
+
+    private var message: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            let parts = AssistantMessagePart.parts(of: text)
+            ForEach(parts.indices, id: \.self) { index in
+                let content = shown(parts[index].text, amountsHidden: model.amountsHidden)
+                if parts[index].quoted {
+                    AssistantQuote(text: content)
+                        .padding(.top, index > 0 && !parts[index - 1].quoted ? Spacing.s : 0)
+                } else {
+                    Text(content)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
@@ -1251,7 +1348,7 @@ private struct AssistantStep: View {
                         .foregroundStyle(.tertiary)
                 }
                 if summaryShown {
-                    AssistantMarkdownText(content: shown(item.text, amountsHidden: model.amountsHidden), partial: false, fadesIn: false)
+                    AssistantMarkdownText(content: shown(item.text, amountsHidden: model.amountsHidden), partial: false, fadesIn: false, quotable: false)
                         .equatable()
                         .font(.footnote)
                         .foregroundStyle(.tertiary)
@@ -1304,6 +1401,7 @@ private struct AssistantMarkdownText: View, Equatable {
     let content: String
     let partial: Bool
     let fadesIn: Bool
+    var quotable = true
 
     var body: some View {
         let blocks = MarkdownBlock.parse(partial ? Self.healed(content) : content)
@@ -1335,17 +1433,12 @@ private struct AssistantMarkdownText: View, Equatable {
     private func blockView(_ block: MarkdownBlock) -> some View {
         switch block {
         case let .paragraph(text):
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
+            prose(text)
         case let .heading(level, text):
-            Text(text)
-                .font(headingFont(for: level))
-                .fixedSize(horizontal: false, vertical: true)
+            prose(text, headingLevel: level)
                 .accessibilityAddTraits(.isHeader)
         case let .quote(text):
-            Text(text)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            prose(text, secondary: true)
                 .padding(.leading, Spacing.m)
                 .overlay(alignment: .leading) {
                     Capsule()
@@ -1390,22 +1483,36 @@ private struct AssistantMarkdownText: View, Equatable {
                         Text(rows[index].marker)
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 16, alignment: .trailing)
-                        Text(rows[index].text)
-                            .fixedSize(horizontal: false, vertical: true)
+                        prose(rows[index].text)
                     }
                 }
             }
         }
     }
 
-    private func headingFont(for level: Int) -> Font {
-        switch level {
-        case 1:
-            .title3.weight(.semibold)
-        case 2:
-            .headline
-        default:
-            .subheadline.weight(.semibold)
+    @ViewBuilder
+    private func prose(_ text: AttributedString, headingLevel: Int? = nil, secondary: Bool = false) -> some View {
+        let style: UIFont.TextStyle = switch headingLevel {
+        case nil: .body
+        case 1: .title3
+        case 2: .headline
+        default: .subheadline
+        }
+        if quotable && !partial {
+            QuotableText(text: text, style: style, semibold: headingLevel != nil, secondary: secondary)
+        } else {
+            Text(text)
+                .font(headingLevel == nil ? nil : Font.system(textStyle(style)).weight(.semibold))
+                .foregroundStyle(secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.foreground))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func textStyle(_ style: UIFont.TextStyle) -> Font.TextStyle {
+        switch style {
+        case .title3: .title3
+        case .headline: .headline
+        default: .subheadline
         }
     }
 }

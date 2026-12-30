@@ -4,6 +4,7 @@ import {
   chatIdFrom,
   composer,
   editAndUndoJourney,
+  quoteJourney,
   sendQuestion,
   stopJourney,
   thread,
@@ -168,6 +169,10 @@ test.describe("Assistant", () => {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     }
     expect(await scrollTop()).toBe(reading)
+  })
+
+  test("quotes passages of an answer and keeps the text under each quote", async ({ page }) => {
+    await quoteJourney(page)
   })
 
   test("stops an answer mid-stream and follows a running answer after a reload", async ({ page }) => {

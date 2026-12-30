@@ -166,6 +166,28 @@ final class AppRulesTests: XCTestCase {
         XCTAssertTrue(String(text.characters).contains("a site"))
     }
 
+    @MainActor
+    func testRemovingAQuoteKeepsItsReplyAndASentMessageReadsBackAsQuotesAndReplies() {
+        let draft = AssistantDraft()
+        draft.text(of: draft.main.id).wrappedValue = "Two things"
+        for (quote, reply) in [("Rent: 434,56 €", "Did this change?"), ("less than\nin April", "By how much?")] {
+            draft.addQuote(quote)
+            draft.text(of: draft.main.id).wrappedValue = reply
+        }
+        draft.removeQuote(draft.parts[1].id)
+        XCTAssertEqual(draft.message, "Two things\nDid this change?\n\n> less than\n> in April\n\nBy how much?")
+
+        for message in [draft.message, draft.message.replacing("\n", with: "\r\n")] {
+            XCTAssertEqual(AssistantMessagePart.parts(of: message), [
+                AssistantMessagePart(quoted: false, text: "Two things\nDid this change?"),
+                AssistantMessagePart(quoted: true, text: "less than\nin April"),
+                AssistantMessagePart(quoted: false, text: "By how much?"),
+            ])
+        }
+        draft.removeAllQuotes()
+        XCTAssertEqual(draft.message, "Two things\nDid this change?\nBy how much?")
+    }
+
     func testDownloadsKeepOnlyASafeBaseName() {
         let rows: [(String?, String?)] = [
             ("attachment; filename=\"../../etc/passwd\"", "passwd"),
