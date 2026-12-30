@@ -284,7 +284,7 @@ uv run run-ios-device          # this checkout
 uv run run-ios-device --main   # the latest origin/main
 ```
 
-Builds from every checkout share `~/Library/Caches/expenses-ios`, so later builds recompile only what changed. You can delete that folder at any time; the next build is then a full one.
+Builds from every checkout share `~/Library/Caches/expenses-ios`, so later builds recompile only what changed. You can delete that folder when no device build is running; the next build is then a full one.
 
 Set the app's backend URL to your Expenses HTTPS address. Mobile sessions stay in Keychain, and the app unlocks with Face ID, Touch ID, the device passcode, or the account password.
 

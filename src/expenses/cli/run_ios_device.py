@@ -137,14 +137,19 @@ def _build_settings(xcodebuild_args: list[str]) -> dict[str, str]:
     raise SystemExit("Could not resolve build settings for the app target.")
 
 
-def _run(label: str, command: list[str], failure_hint: str = "") -> None:
+def _run(
+    label: str,
+    command: list[str],
+    failure_hint: str = "",
+    inherited_fds: tuple[int, ...] = (),
+) -> None:
     print(f"\n→ {label}")
-    if subprocess.run(command).returncode != 0:
+    if subprocess.run(command, pass_fds=inherited_fds).returncode != 0:
         raise SystemExit(f"{label} failed.{failure_hint}")
 
 
 @contextmanager
-def _build_lock() -> Generator[None]:
+def _build_lock() -> Generator[int]:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     with (CACHE_DIR / "lock").open("w") as lock:
         try:
@@ -152,12 +157,13 @@ def _build_lock() -> Generator[None]:
         except BlockingIOError:
             print("Waiting for another run-ios-device to finish...", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        yield lock.fileno()
 
 
-def _sync_sources(checkout: Path) -> Path:
+def _sync_sources(checkout: Path, lock_fd: int) -> Path:
     source = CACHE_DIR / "source"
-    source.mkdir(exist_ok=True)
+    app_dir = source / APP_DIR
+    app_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
             "rsync",
@@ -168,10 +174,11 @@ def _sync_sources(checkout: Path) -> Path:
             "--delete",
             "--exclude=Local.xcconfig",
             "--exclude=xcuserdata",
-            str(checkout / "ios"),
-            str(source),
+            f"{checkout / APP_DIR}/",
+            f"{app_dir}/",
         ],
         check=True,
+        pass_fds=(lock_fd,),
     )
     return source
 
@@ -181,8 +188,9 @@ def _install(
     configuration: str,
     device: Device,
     launch: bool,
+    lock_fd: int,
 ) -> None:
-    source = _sync_sources(checkout)
+    source = _sync_sources(checkout, lock_fd)
     xcodebuild_args = [
         "-project",
         str(source / APP_DIR / "ExpensesApp.xcodeproj"),
@@ -214,7 +222,7 @@ def _install(
         )
     else:
         build_command.append("-allowProvisioningUpdates")
-    _run("Building", build_command, hint)
+    _run("Building", build_command, hint, (lock_fd,))
     _run(
         "Installing",
         [
@@ -227,6 +235,7 @@ def _install(
             device.udid,
             str(app_path),
         ],
+        inherited_fds=(lock_fd,),
     )
     if launch:
         _run(
@@ -279,8 +288,8 @@ def main() -> int:
     print(f"Target device: {device.name} ({device.udid})")
 
     if not args.main:
-        with _build_lock():
-            _install(REPO_ROOT, args.configuration, device, not args.no_launch)
+        with _build_lock() as lock_fd:
+            _install(REPO_ROOT, args.configuration, device, not args.no_launch, lock_fd)
         return 0
 
     _run(
@@ -303,8 +312,8 @@ def main() -> int:
         ],
     )
     try:
-        with _build_lock():
-            _install(checkout, args.configuration, device, not args.no_launch)
+        with _build_lock() as lock_fd:
+            _install(checkout, args.configuration, device, not args.no_launch, lock_fd)
     finally:
         subprocess.run(
             [
