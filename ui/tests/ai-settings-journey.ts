@@ -25,6 +25,7 @@ export async function aiSettingsJourney(page: Page) {
     .poll(async () => (await storedFeatures(page)).map((f) => `${f.id}:${f.enabled}:${f.model}:${f.thinking}`))
     .toEqual([
       "spending_chat:true:e2e-small:high",
+      "chat_titles:true:e2e-large:auto",
       "transaction_triage:false:e2e-large:auto",
       "rule_mining:true:e2e-large:auto",
       "receipt_items:true:e2e-large:auto",

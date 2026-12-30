@@ -199,7 +199,13 @@ def _capture_all(c: Capture, scratch: Path) -> None:
         "save_admin_ai_settings",
         json={
             "features": dict.fromkeys(
-                ("spending_chat", "transaction_triage", "rule_mining", "receipt_items"),
+                (
+                    "spending_chat",
+                    "chat_titles",
+                    "transaction_triage",
+                    "rule_mining",
+                    "receipt_items",
+                ),
                 STUB_AI_FEATURE,
             )
         },

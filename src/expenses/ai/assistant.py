@@ -64,6 +64,8 @@ from expenses.ai.assistant_tools import (
     tool_label,
     with_amounts,
 )
+from expenses.ai.client import LLMDisabledError
+from expenses.ai.service import LLMAssistantService
 from expenses.ai.usage import (
     apply_usage_metadata,
     chat_input_trace,
@@ -509,6 +511,7 @@ class TurnRequest:
     title: str
     user_text: str
     images: tuple[bytes, ...] = ()
+    new_chat: bool = False
     replace_seq: int | None = None
     replace_saved_at: datetime | None = None
     continue_seq: int | None = None
@@ -728,6 +731,7 @@ class AssistantService:
             title=chat.title,
             user_text=text,
             images=images,
+            new_chat=chat_id is None,
         )
 
     def retry_turn(self, chat_id: str) -> TurnRequest:
@@ -1034,6 +1038,7 @@ class _LiveTurn:
 
 
 _LIVE: dict[str, _LiveTurn] = {}
+_TITLES: set[asyncio.Task[None]] = set()
 
 
 def _require_idle(chat_id: str) -> None:
@@ -1055,6 +1060,10 @@ def stream_turn(
         _run_turn(request, model, session_factory, client, live)
     )
     _LIVE[request.chat_id] = live
+    if request.new_chat:
+        title = asyncio.create_task(_title_chat(request, session_factory))
+        _TITLES.add(title)
+        title.add_done_callback(_TITLES.discard)
     return lines
 
 
@@ -1072,8 +1081,37 @@ async def stop_turns() -> None:
     tasks = [live.task for live in _LIVE.values() if live.task is not None]
     for live in _LIVE.values():
         live.stop()
+    for title in _TITLES:
+        title.cancel()
+    tasks.extend(_TITLES)
     if tasks:
         await asyncio.wait(tasks, timeout=SHUTDOWN_SAVE_SECONDS)
+
+
+async def _title_chat(
+    request: TurnRequest, session_factory: Callable[[], Session]
+) -> None:
+    with session_factory() as session:
+        try:
+            title = await LLMAssistantService(
+                session, user_id=request.user_id
+            ).chat_title(request.user_text)
+            session.execute(
+                update(AssistantChat)
+                .where(AssistantChat.id == request.chat_id)
+                .values(title=_title(title))
+            )
+            session.commit()
+        except LLMDisabledError:
+            return
+        except Exception as exc:  # noqa: BLE001 - the chat keeps its first line as title
+            log_event(
+                logger,
+                logging.WARNING,
+                "assistant_title_failed",
+                chat_id=request.chat_id,
+                error=repr(exc),
+            )
 
 
 async def _run_turn(

@@ -26,6 +26,7 @@ from sqlalchemy.pool import StaticPool
 
 import expenses.app as app_main
 from expenses.ai import assistant, assistant_tools
+from expenses.ai import service as ai_service
 from expenses.ai.assistant import (
     ITEMS,
     AssistantConflictError,
@@ -57,6 +58,8 @@ from expenses.ai.assistant_actions import (
     propose_undo,
 )
 from expenses.ai.assistant_tools import AssistantReader
+from expenses.ai.client import LLMOutputError
+from expenses.ai.schemas import ChatTitleOutput
 from expenses.api import assistant_routes
 from expenses.api.common import get_db
 from expenses.core.config import get_settings
@@ -1050,6 +1053,74 @@ async def test_assistant_follow_up_and_retry_use_earlier_turns() -> None:
         ("First question", "Answer 1."),
         ("Second question", "Answer 3."),
     ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("enabled", "reply", "title", "job_status"),
+    [
+        (True, "Groceries in May\n", "Groceries in May", "completed"),
+        (True, "x" * 90, "x" * 79 + "…", "completed"),
+        (True, None, "How much on groceries?", "failed"),
+        (False, "Groceries in May", "How much on groceries?", None),
+    ],
+)
+async def test_assistant_titles_a_new_chat_from_its_first_message(
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool,
+    reply: str | None,
+    title: str,
+    job_status: str | None,
+) -> None:
+    _configure_backend(monkeypatch)
+    factory = _session_factory()
+    with factory() as session:
+        session.add(
+            AIFeatureSetting(
+                feature="chat_titles",
+                enabled=enabled,
+                backend="local",
+                model="small-model",
+                thinking="off",
+            )
+        )
+        session.commit()
+    payloads: list[dict] = []
+
+    class TitleRunner:
+        model_name = "small-model"
+
+        def __init__(self, resolved) -> None:
+            self.resolved = resolved
+
+        async def run(self, *, payload, **kwargs) -> ChatTitleOutput:
+            payloads.append(payload)
+            if reply is None:
+                raise LLMOutputError("no title")
+            return ChatTitleOutput(title=reply)
+
+    monkeypatch.setattr(ai_service, "PydanticAILLMRunner", TitleRunner)
+
+    async def stream(messages, info):
+        yield "800 euros."
+
+    message = "How much on groceries?\nIn May, please."
+    events = await _collect(factory, stream, message)
+    chat_id = events[0]["chat_id"]
+    await asyncio.gather(*assistant._TITLES)
+    await _collect(factory, stream, "And in June?", chat_id=chat_id)
+    await asyncio.gather(*assistant._TITLES)
+
+    assert events[-1] == {"type": "end", "status": "completed"}
+    assert payloads == ([{"message": message}] if enabled else [])
+    with factory() as session:
+        assert session.scalars(select(AssistantChat.title)).one() == title
+        job = session.scalars(
+            select(LLMJob).where(LLMJob.feature == "chat_titles")
+        ).one_or_none()
+    assert (job.status if job else None) == job_status
+    if job is not None:
+        assert (job.chat_id, job.input_json, job.output_json) == (None, None, None)
 
 
 @pytest.mark.anyio

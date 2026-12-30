@@ -2920,6 +2920,8 @@ struct AIUsage: Decodable, Equatable {
         switch feature {
         case "spending_chat":
             AppLanguage.text("Assistant")
+        case "chat_titles":
+            AppLanguage.text("Chat titles")
         case "transaction_triage":
             AppLanguage.text("Categorization suggestions")
         case "rule_mining":

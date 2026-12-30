@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from expenses.core.response_model import OutModel
+
+
+class ChatTitleOutput(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class TransactionTriageOutput(BaseModel):

@@ -4,6 +4,7 @@ import type { AIFeature } from "../app/auth-context"
 
 export const FEATURE_NAMES: Record<AIFeature, string> = {
   spending_chat: t("Assistant"),
+  chat_titles: t("Chat titles"),
   transaction_triage: t("Categorization suggestions"),
   rule_mining: t("Rule suggestions"),
   receipt_items: t("Receipt items"),

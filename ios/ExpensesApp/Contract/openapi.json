@@ -41,6 +41,7 @@
           "id": {
             "enum": [
               "spending_chat",
+              "chat_titles",
               "transaction_triage",
               "rule_mining",
               "receipt_items"
@@ -149,6 +150,7 @@
             "propertyNames": {
               "enum": [
                 "spending_chat",
+                "chat_titles",
                 "transaction_triage",
                 "rule_mining",
                 "receipt_items"
@@ -581,6 +583,7 @@
           "feature": {
             "enum": [
               "spending_chat",
+              "chat_titles",
               "transaction_triage",
               "rule_mining",
               "receipt_items"
@@ -16455,6 +16458,7 @@
                 {
                   "enum": [
                     "spending_chat",
+                    "chat_titles",
                     "transaction_triage",
                     "rule_mining",
                     "receipt_items"

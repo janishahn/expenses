@@ -129,6 +129,7 @@
   "Changes the budget {period} back from {amount}": "Setzt das Budget {period} zurück. Bisher: {amount}",
   "Changes {month} back from {amount}": "Setzt das Budget für {month} zurück. Bisher: {amount}",
   "Chat not found": "Chat nicht gefunden",
+  "Chat titles": "Chat-Titel",
   "Choose a backend for {value}.": "Wählen Sie ein Backend für {value}.",
   "Choose a depot.": "Wählen Sie ein Depot.",
   "Choose a model for {value}.": "Wählen Sie ein Modell für {value}.",

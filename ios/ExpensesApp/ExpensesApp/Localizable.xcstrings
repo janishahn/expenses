@@ -3291,6 +3291,16 @@
         }
       }
     },
+    "Chat titles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat-Titel"
+          }
+        }
+      }
+    },
     "Chat usage is unavailable": {
       "localizations": {
         "de": {
