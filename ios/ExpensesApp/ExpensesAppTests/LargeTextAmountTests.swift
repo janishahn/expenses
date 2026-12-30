@@ -112,28 +112,36 @@ final class LargeTextAmountTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
 
         let list = try XCTUnwrap(Self.list(in: window))
-        var seen: [String: Int] = [:]
+        var missing = Self.countAmounts(amounts)
         var lines: Set<String> = []
+        for imageScale: CGFloat in [2, 1, 3] where !missing.isEmpty {
+            for page in try await pages(of: list, in: window, scale: imageScale) {
+                add(XCTAttachment(image: page))
+                let read = try Self.readLines(page)
+                lines.formUnion(read)
+                let seen = Self.countAmounts(read)
+                missing = missing.filter { seen[$0.key, default: 0] < $0.value }
+            }
+        }
+        XCTAssertEqual(missing.keys.sorted(), [], "Amounts cut off or missing. Read: \(lines.sorted())")
+    }
+
+    private func pages(of list: UICollectionView, in window: UIWindow, scale: CGFloat) async throws -> [UIImage] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        var pages: [UIImage] = []
         var offset = -list.adjustedContentInset.top
         while true {
             list.contentOffset.y = offset
             try await Task.sleep(for: .milliseconds(300))
-            let page = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            pages.append(UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            add(XCTAttachment(image: page))
-            let read = try Self.readLines(page)
-            lines.formUnion(read)
-            seen.merge(Self.countAmounts(read), uniquingKeysWith: max)
+            })
             let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
             if offset >= end {
-                break
+                return pages
             }
             offset = min(offset + 200, end)
-        }
-
-        for (amount, count) in Self.countAmounts(amounts) {
-            XCTAssertGreaterThanOrEqual(seen[amount] ?? 0, count, "\(amount) is cut off or missing. Read: \(lines.sorted())")
         }
     }
 
