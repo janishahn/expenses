@@ -1,15 +1,19 @@
 import argparse
+import fcntl
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_DIR = Path("ios") / "ExpensesApp"
 SCHEME = "ExpensesApp"
+CACHE_DIR = Path.home() / "Library" / "Caches" / "expenses-ios"
 
 
 class Device(NamedTuple):
@@ -133,22 +137,63 @@ def _build_settings(xcodebuild_args: list[str]) -> dict[str, str]:
     raise SystemExit("Could not resolve build settings for the app target.")
 
 
-def _run(label: str, command: list[str], failure_hint: str = "") -> None:
+def _run(
+    label: str,
+    command: list[str],
+    failure_hint: str = "",
+    inherited_fds: tuple[int, ...] = (),
+) -> None:
     print(f"\n→ {label}")
-    if subprocess.run(command).returncode != 0:
+    if subprocess.run(command, pass_fds=inherited_fds).returncode != 0:
         raise SystemExit(f"{label} failed.{failure_hint}")
+
+
+@contextmanager
+def _build_lock() -> Generator[int]:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with (CACHE_DIR / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Waiting for another run-ios-device to finish...", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield lock.fileno()
+
+
+def _sync_sources(checkout: Path, lock_fd: int) -> Path:
+    source = CACHE_DIR / "source"
+    app_dir = source / APP_DIR
+    app_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "rsync",
+            "--recursive",
+            "--links",
+            "--perms",
+            "--checksum",
+            "--delete",
+            "--exclude=Local.xcconfig",
+            "--exclude=xcuserdata",
+            f"{checkout / APP_DIR}/",
+            f"{app_dir}/",
+        ],
+        check=True,
+        pass_fds=(lock_fd,),
+    )
+    return source
 
 
 def _install(
     checkout: Path,
-    derived_data: Path | None,
     configuration: str,
     device: Device,
     launch: bool,
+    lock_fd: int,
 ) -> None:
+    source = _sync_sources(checkout, lock_fd)
     xcodebuild_args = [
         "-project",
-        str(checkout / APP_DIR / "ExpensesApp.xcodeproj"),
+        str(source / APP_DIR / "ExpensesApp.xcodeproj"),
         "-scheme",
         SCHEME,
         "-configuration",
@@ -157,9 +202,10 @@ def _install(
         "generic/platform=iOS",
         "-xcconfig",
         str(_local_signing_config()),
+        "-derivedDataPath",
+        str(CACHE_DIR / "DerivedData"),
+        "SWIFT_COMPILATION_MODE=singlefile",
     ]
-    if derived_data is not None:
-        xcodebuild_args += ["-derivedDataPath", str(derived_data)]
 
     settings = _build_settings(xcodebuild_args)
     app_path = Path(settings["TARGET_BUILD_DIR"]) / settings["WRAPPER_NAME"]
@@ -176,7 +222,7 @@ def _install(
         )
     else:
         build_command.append("-allowProvisioningUpdates")
-    _run("Building", build_command, hint)
+    _run("Building", build_command, hint, (lock_fd,))
     _run(
         "Installing",
         [
@@ -189,6 +235,7 @@ def _install(
             device.udid,
             str(app_path),
         ],
+        inherited_fds=(lock_fd,),
     )
     if launch:
         _run(
@@ -241,7 +288,8 @@ def main() -> int:
     print(f"Target device: {device.name} ({device.udid})")
 
     if not args.main:
-        _install(REPO_ROOT, None, args.configuration, device, not args.no_launch)
+        with _build_lock() as lock_fd:
+            _install(REPO_ROOT, args.configuration, device, not args.no_launch, lock_fd)
         return 0
 
     _run(
@@ -264,13 +312,8 @@ def main() -> int:
         ],
     )
     try:
-        _install(
-            checkout,
-            tmp_dir / "DerivedData",
-            args.configuration,
-            device,
-            not args.no_launch,
-        )
+        with _build_lock() as lock_fd:
+            _install(checkout, args.configuration, device, not args.no_launch, lock_fd)
     finally:
         subprocess.run(
             [
