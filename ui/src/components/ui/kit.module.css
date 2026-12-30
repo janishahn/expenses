@@ -1163,7 +1163,7 @@ button.actHead { cursor: pointer; }
 @keyframes actOut { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes pulse { 50% { opacity: 0.3; } }
-.approval { overflow: hidden; margin: 2px 0; background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge); transform-origin: 50% 0; }
+.approval { overflow: hidden; margin: 2px 0; background: var(--sheet); border-radius: calc(var(--r-ctl) + 8px); box-shadow: var(--edge); transform-origin: 50% 0; }
 .approvalEnter { animation: approvalIn 260ms var(--ease-out) both; }
 .approvalHead { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 4px; }
 .approvalHead b { font-weight: 600; }
@@ -1182,11 +1182,10 @@ button.actHead { cursor: pointer; }
 .approvalAmount { text-align: right; font-weight: 500; white-space: nowrap; }
 .approvalOf { color: var(--ink-2); font-weight: 400; }
 .approvalMore { grid-column: 1 / -1; padding: 4px 0 2px 18px; }
-.approvalFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 48px; padding: 8px 8px 8px 14px; }
+.approvalFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; padding: 8px 8px 8px 14px; }
 .approvalTotal { flex: 1 0 auto; white-space: nowrap; }
 .approvalTotal b { font-weight: 500; }
 .approvalChoices { display: flex; gap: 8px; margin-left: auto; }
-.approvalChoices .btn { border-radius: calc(var(--r-card) - 8px); }
 .approvalStatus { min-width: 0; padding-right: 4px; }
 .approvalStatusEnter { animation: fadeIn 200ms var(--ease-out) both; }
 @keyframes approvalIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
@@ -1210,7 +1209,7 @@ button.actHead { cursor: pointer; }
 .composer { position: relative; flex: none; display: flex; justify-content: center; padding: 0 16px 16px; }
 .cmp {
   width: min(680px, 100%); min-height: 44px; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 14px;
-  background: var(--sheet); border-radius: var(--r-card); box-shadow: var(--edge);
+  background: var(--sheet); border-radius: calc(var(--r-ctl) + 8px); box-shadow: var(--edge);
 }
 .cmp[data-images] { flex-wrap: wrap; padding-left: 8px; }
 .cmpImages { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px 6px; }

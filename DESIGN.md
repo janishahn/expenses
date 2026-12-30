@@ -58,6 +58,8 @@ Four levels, from back to front:
 - Never nest a sheet in a sheet.
 - Radius: 12px panels and cards, 10px floating layers, 8px controls, 6px chips.
   Fully round shapes only for switches, dots, and avatars.
+- The Assistant's change card and composer are 16px: the 8px radius of the button
+  in their corner plus the 8px gap around it, so both corners share a centre.
 - A card pads its content evenly: without a header, its top matches its bottom.
   A row's hover or selection fill stays inside its surface's rounded corners.
 - A control alone in a row cell is centred by the row, never set on a line of text.
