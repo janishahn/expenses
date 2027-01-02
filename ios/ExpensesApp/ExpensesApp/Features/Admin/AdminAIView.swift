@@ -8,6 +8,9 @@ struct AdminAIView: View {
     @State private var errors: [String: String] = [:]
     @State private var catalogs: [String: Result<[AIModelOption], APIErrorInfo>] = [:]
     @State private var saving = false
+    @State private var savedCount = 0
+    @State private var typing: String?
+    @FocusState private var focus: String?
 
     private static let thinkingLevels = [
         ("auto", AppLanguage.text("Auto")), ("off", AppLanguage.text("Off")), ("low", AppLanguage.text("Low")), ("medium", AppLanguage.text("Medium")), ("high", AppLanguage.text("High")),
@@ -46,6 +49,12 @@ struct AdminAIView: View {
         }
         .refreshable {
             await load()
+        }
+        .onChange(of: focus) {
+            finishTyping()
+        }
+        .onDisappear {
+            finishTyping()
         }
     }
 
@@ -117,6 +126,7 @@ struct AdminAIView: View {
                 .fieldError(AppLanguage.text("Couldn't list models: \(error.message) Enter a model ID instead."))
         case .success:
             modelIDField(feature)
+                .fieldError(feature.needsModel ? AppLanguage.text("Enter a model ID.") : nil)
         case nil:
             LabeledContent("Model") {
                 ProgressView()
@@ -125,43 +135,57 @@ struct AdminAIView: View {
     }
 
     private func modelIDField(_ feature: AIFeatureSettings) -> some View {
-        ModelIDField(model: feature.model) { entered in
-            guard var next = shown(feature.id), next.backend == feature.backend else {
-                return
+        TextField("Model ID", text: Binding(
+            get: { feature.model },
+            set: { model in
+                guard model != feature.model else {
+                    return
+                }
+                typing = feature.id
+                edits[feature.id, default: feature].model = model
+                errors[feature.id] = nil
             }
-            next.model = entered
-            change(next)
-        }
-        .id(feature.backend)
+        ))
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .submitLabel(.done)
+        .focused($focus, equals: feature.id)
     }
 
     private func binding<Value>(_ feature: AIFeatureSettings, _ field: WritableKeyPath<AIFeatureSettings, Value>) -> Binding<Value> {
         Binding(
             get: { feature[keyPath: field] },
             set: { value in
-                var next = shown(feature.id) ?? feature
+                var next = edits[feature.id] ?? feature
                 next[keyPath: field] = value
                 change(next)
             }
         )
     }
 
-    private func shown(_ id: String) -> AIFeatureSettings? {
-        edits[id] ?? (try? stored?.get())?.features.first { $0.id == id }
-    }
-
     private func change(_ feature: AIFeatureSettings) {
         edits[feature.id] = feature
         errors[feature.id] = nil
+        typing = nil
         Task { await save() }
     }
 
+    private func finishTyping() {
+        if typing != nil {
+            typing = nil
+            Task { await save() }
+        }
+    }
+
     private func load() async {
+        let savedBefore = savedCount
         let result = await model.chart { try await $0.adminAISettings(token: $1) }
         guard !Task.isCancelled else {
             return
         }
-        stored = result
+        if savedCount == savedBefore {
+            stored = result
+        }
         if case .success = result {
             errors = [:]
             Task { await save() }
@@ -189,10 +213,11 @@ struct AdminAIView: View {
         }
         saving = true
         defer { saving = false }
-        while let feature = edits.values.first(where: { errors[$0.id] == nil && !$0.needsModel }) {
+        while let feature = edits.values.first(where: { $0.id != typing && errors[$0.id] == nil && !$0.needsModel }) {
             switch await model.chart({ try await $0.saveAdminAISettings([feature], token: $1) }) {
             case .success(let settings):
                 stored = .success(settings)
+                savedCount += 1
                 if edits[feature.id] == feature {
                     edits[feature.id] = nil
                 }
@@ -205,40 +230,6 @@ struct AdminAIView: View {
                     errors[feature.id] = error.message
                 }
             }
-        }
-    }
-}
-
-private struct ModelIDField: View {
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-
-    let model: String
-    let commit: (String) -> Void
-
-    var body: some View {
-        TextField("Model ID", text: $draft)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .focused($focused)
-            .onChange(of: model, initial: true) {
-                if !focused {
-                    draft = model
-                }
-            }
-            .onChange(of: focused) {
-                if !focused {
-                    save()
-                }
-            }
-            .onDisappear(perform: save)
-    }
-
-    private func save() {
-        draft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if draft != model {
-            commit(draft)
         }
     }
 }
