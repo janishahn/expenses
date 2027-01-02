@@ -20,6 +20,7 @@ struct AIFeatureSettings: Codable, Equatable, Identifiable {
     var backend: String
     var model: String
     var thinking: String
+    var needsModel: Bool { enabled && model.isEmpty }
 }
 
 struct AISettingsResponse: Codable, Equatable {

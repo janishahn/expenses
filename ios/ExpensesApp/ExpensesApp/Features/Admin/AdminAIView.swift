@@ -4,10 +4,13 @@ struct AdminAIView: View {
     @Environment(AppModel.self) private var model
 
     @State private var stored: Result<AISettingsResponse, APIErrorInfo>?
-    @State private var choices: [AIFeatureSettings] = []
+    @State private var edits: [String: AIFeatureSettings] = [:]
+    @State private var errors: [String: String] = [:]
     @State private var catalogs: [String: Result<[AIModelOption], APIErrorInfo>] = [:]
     @State private var saving = false
-    @State private var saveError: String?
+    @State private var savedCount = 0
+    @State private var typing: String?
+    @FocusState private var focus: String?
 
     private static let thinkingLevels = [
         ("auto", AppLanguage.text("Auto")), ("off", AppLanguage.text("Off")), ("low", AppLanguage.text("Low")), ("medium", AppLanguage.text("Medium")), ("high", AppLanguage.text("High")),
@@ -34,18 +37,9 @@ struct AdminAIView: View {
                     }
                     .expensesRowBackground()
                 }
-                ForEach($choices) { $choice in
-                    featureSection($choice, backends: settings.backends)
+                ForEach(settings.features) { feature in
+                    featureSection(edits[feature.id] ?? feature, backends: settings.backends)
                 }
-                Section {
-                    Button(saving ? AppLanguage.text("Saving…") : AppLanguage.text("Save")) {
-                        Task { await save() }
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(saving || choices == settings.features)
-                    .fieldError(saveError)
-                }
-                .expensesRowBackground()
             }
         }
         .navigationTitle("AI")
@@ -56,22 +50,31 @@ struct AdminAIView: View {
         .refreshable {
             await load()
         }
-        .onChange(of: choices) {
-            saveError = nil
+        .onChange(of: focus) {
+            finishTyping()
         }
-        .onChange(of: choices.map(\.backend)) {
-            Task { await loadModels() }
+        .onDisappear {
+            finishTyping()
         }
     }
 
-    private func featureSection(_ choice: Binding<AIFeatureSettings>, backends: [AIBackend]) -> some View {
-        let feature = choice.wrappedValue
-        return Section(feature.name) {
-            Toggle("On", isOn: choice.enabled)
+    private func featureSection(_ feature: AIFeatureSettings, backends: [AIBackend]) -> some View {
+        Section(feature.name) {
+            Toggle("On", isOn: binding(feature, \.enabled))
+                .disabled(!feature.enabled && (feature.backend.isEmpty || feature.model.isEmpty))
 
             Picker("Backend", selection: Binding(
-                get: { choice.wrappedValue.backend },
-                set: { choice.wrappedValue.backend = $0; choice.wrappedValue.model = "" }
+                get: { feature.backend },
+                set: { backend in
+                    var next = feature
+                    next.backend = backend
+                    next.model = ""
+                    if backend.isEmpty {
+                        next.enabled = false
+                    }
+                    change(next)
+                    Task { await loadModels() }
+                }
             )) {
                 Text("None").tag("")
                 if !feature.backend.isEmpty && !backends.contains(where: { $0.name == feature.backend }) {
@@ -83,12 +86,20 @@ struct AdminAIView: View {
             }
 
             if !feature.backend.isEmpty {
-                modelField(choice)
+                modelField(feature)
             }
 
-            Picker("Thinking", selection: choice.thinking) {
+            Picker("Thinking", selection: binding(feature, \.thinking)) {
                 ForEach(Self.thinkingLevels, id: \.0) { level in
                     Text(level.1).tag(level.0)
+                }
+            }
+
+            if let error = errors[feature.id] {
+                FieldError(error)
+                Button("Try Again") {
+                    errors[feature.id] = nil
+                    Task { await save() }
                 }
             }
         }
@@ -97,11 +108,10 @@ struct AdminAIView: View {
     }
 
     @ViewBuilder
-    private func modelField(_ choice: Binding<AIFeatureSettings>) -> some View {
-        let feature = choice.wrappedValue
+    private func modelField(_ feature: AIFeatureSettings) -> some View {
         switch catalogs[feature.backend] {
         case .success(let models) where !models.isEmpty:
-            Picker("Model", selection: choice.model) {
+            Picker("Model", selection: binding(feature, \.model)) {
                 if feature.model.isEmpty {
                     Text("Choose a model").tag("")
                 } else if !models.contains(where: { $0.id == feature.model }) {
@@ -112,14 +122,11 @@ struct AdminAIView: View {
                 }
             }
         case .failure(let error):
-            TextField("Model ID", text: choice.model)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            modelIDField(feature)
                 .fieldError(AppLanguage.text("Couldn't list models: \(error.message) Enter a model ID instead."))
         case .success:
-            TextField("Model ID", text: choice.model)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+            modelIDField(feature)
+                .fieldError(feature.needsModel ? AppLanguage.text("Enter a model ID.") : nil)
         case nil:
             LabeledContent("Model") {
                 ProgressView()
@@ -127,28 +134,70 @@ struct AdminAIView: View {
         }
     }
 
+    private func modelIDField(_ feature: AIFeatureSettings) -> some View {
+        TextField("Model ID", text: Binding(
+            get: { feature.model },
+            set: { model in
+                guard model != feature.model else {
+                    return
+                }
+                typing = feature.id
+                edits[feature.id, default: feature].model = model
+                errors[feature.id] = nil
+            }
+        ))
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .submitLabel(.done)
+        .focused($focus, equals: feature.id)
+    }
+
+    private func binding<Value>(_ feature: AIFeatureSettings, _ field: WritableKeyPath<AIFeatureSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { feature[keyPath: field] },
+            set: { value in
+                var next = edits[feature.id] ?? feature
+                next[keyPath: field] = value
+                change(next)
+            }
+        )
+    }
+
+    private func change(_ feature: AIFeatureSettings) {
+        edits[feature.id] = feature
+        errors[feature.id] = nil
+        typing = nil
+        Task { await save() }
+    }
+
+    private func finishTyping() {
+        if typing != nil {
+            typing = nil
+            Task { await save() }
+        }
+    }
+
     private func load() async {
+        let savedBefore = savedCount
         let result = await model.chart { try await $0.adminAISettings(token: $1) }
         guard !Task.isCancelled else {
             return
         }
-        var edited = false
-        if case .success(let previous) = stored {
-            edited = choices != previous.features
+        if savedCount == savedBefore {
+            stored = result
         }
-        stored = result
-        if case .success(let settings) = result {
-            if !edited {
-                choices = settings.features
-            }
-            saveError = nil
+        if case .success = result {
+            Task { await save() }
             catalogs = [:]
             await loadModels()
         }
     }
 
     private func loadModels() async {
-        for backend in Set(choices.map(\.backend)) where !backend.isEmpty && catalogs[backend] == nil {
+        guard case .success(let settings) = stored else {
+            return
+        }
+        for backend in Set(settings.features.map { (edits[$0.id] ?? $0).backend }) where !backend.isEmpty && catalogs[backend] == nil {
             let result = await model.chart { try await $0.adminAIModels(backend: backend, token: $1) }
             guard !Task.isCancelled else {
                 return
@@ -158,19 +207,31 @@ struct AdminAIView: View {
     }
 
     private func save() async {
-        saveError = nil
+        guard !saving else {
+            return
+        }
         saving = true
-        defer { saving = false }
-        let features = choices
-        switch await model.chart({ try await $0.saveAdminAISettings(features, token: $1) }) {
-        case .success(let settings):
-            stored = .success(settings)
-            choices = settings.features
+        let savedBefore = savedCount
+        sending: while let feature = edits.values.first(where: { $0.id != typing && errors[$0.id] == nil && !$0.needsModel }) {
+            switch await model.chart({ try await $0.saveAdminAISettings([feature], token: $1) }) {
+            case .success(let settings):
+                stored = .success(settings)
+                savedCount += 1
+                if edits[feature.id] == feature {
+                    edits[feature.id] = nil
+                }
+            case .failure(let error) where error.statusCode == 403:
+                stored = .failure(error)
+                break sending
+            case .failure(let error):
+                if edits[feature.id] == feature {
+                    errors[feature.id] = error.message
+                }
+            }
+        }
+        saving = false
+        if savedCount != savedBefore {
             await model.refreshStatus()
-        case .failure(let error) where error.statusCode == 403:
-            stored = .failure(error)
-        case .failure(let error):
-            saveError = error.message
         }
     }
 }

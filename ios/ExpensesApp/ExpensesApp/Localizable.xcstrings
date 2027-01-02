@@ -5801,6 +5801,16 @@
         }
       }
     },
+    "Enter a model ID.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine Modell-ID ein."
+          }
+        }
+      }
+    },
     "Enter a name.": {
       "localizations": {
         "de": {
@@ -12157,16 +12167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ gespeichert"
-          }
-        }
-      }
-    },
-    "Saving…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gespeichert…"
           }
         }
       }
