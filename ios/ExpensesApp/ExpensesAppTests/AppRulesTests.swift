@@ -8,14 +8,17 @@ final class AppRulesTests: XCTestCase {
 
     func testAssistantKeepsHistorySeparateFromTheEndAsTheKeyboardMoves() {
         for bottom: CGFloat in [390, 240, 90] {
-            func visibility(pointsBack: CGFloat, answerEnd: CGFloat = 1_584) -> AssistantScrollVisibility {
-                let geometry = ScrollGeometry(
-                    contentOffset: CGPoint(x: 0, y: 800 + bottom - pointsBack),
+            func geometry(offset: CGFloat) -> ScrollGeometry {
+                ScrollGeometry(
+                    contentOffset: CGPoint(x: 0, y: offset),
                     contentSize: CGSize(width: 400, height: 1_600),
                     contentInsets: EdgeInsets(top: 100, leading: 0, bottom: bottom, trailing: 0),
                     containerSize: CGSize(width: 400, height: 800)
                 )
-                return AssistantScrollVisibility(geometry: geometry, answerEnd: answerEnd)
+            }
+            func visibility(pointsBack: CGFloat, answerEnd: CGFloat = 1_584) -> AssistantScrollVisibility {
+                let offsetAtEnd = 1_600 + bottom - geometry(offset: 0).visibleRect.height
+                return AssistantScrollVisibility(geometry: geometry(offset: offsetAtEnd - pointsBack), answerEnd: answerEnd)
             }
 
             XCTAssertTrue(visibility(pointsBack: 0).atEnd)

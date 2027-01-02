@@ -11,6 +11,9 @@ struct TransactionDetailView: View {
 
     let transactionID: Int
 
+    @State private var kept: Loaded?
+    @State private var keptIsStale = false
+    @State private var reloading = false
     @State private var loadFailed = false
     @State private var saves = FieldSaves<Field, TransactionMutationRequest>()
     @State private var dateSave: Task<Void, Never>?
@@ -49,8 +52,28 @@ struct TransactionDetailView: View {
         var id: Self { self }
     }
 
+    private struct Loaded: Equatable {
+        let transaction: TransactionDetail
+        let reimbursements: TransactionReimbursementsResponse?
+        let open: OpenReimbursementsResponse?
+    }
+
+    private var modelDetail: Loaded? {
+        model.selectedTransaction.map {
+            Loaded(transaction: $0, reimbursements: model.transactionReimbursements, open: model.openReimbursements)
+        }
+    }
+
+    private var loaded: Loaded? {
+        model.selectedTransaction?.id == transactionID ? modelDetail : kept
+    }
+
     private var transaction: TransactionDetail? {
-        model.selectedTransaction?.id == transactionID ? model.selectedTransaction : nil
+        loaded?.transaction
+    }
+
+    private var awaitsReload: Bool {
+        kept != nil && model.selectedTransaction?.id != transactionID
     }
 
     var body: some View {
@@ -68,28 +91,31 @@ struct TransactionDetailView: View {
         List {
             if let transaction {
                 let shown = shown(transaction)
-                head(transaction, shown)
-                properties(transaction, shown)
-                Section("Notes") {
-                    TextField("Add notes", text: $notesDraft, axis: .vertical)
-                        .lineLimit(3...)
-                        .focused($focus, equals: .notes)
-                        .fieldError(saves.errors[.notes])
-                        .id(Field.notes)
-                }
-                .expensesRowBackground()
-                reimbursements(transaction)
-                if let coordinate = coordinate(transaction, shown) {
-                    Section("Location") {
-                        Map(initialPosition: .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
-                            Marker(transaction.title, coordinate: coordinate)
-                        }
-                        .frame(height: 180)
-                        .listRowInsets(EdgeInsets())
-                        .id("\(coordinate.latitude),\(coordinate.longitude)")
+                Group {
+                    head(transaction, shown)
+                    properties(transaction, shown)
+                    Section("Notes") {
+                        TextField("Add notes", text: $notesDraft, axis: .vertical)
+                            .lineLimit(3...)
+                            .focused($focus, equals: .notes)
+                            .fieldError(saves.errors[.notes])
+                            .id(Field.notes)
                     }
+                    .expensesRowBackground()
+                    reimbursements(transaction)
+                    if let coordinate = coordinate(transaction, shown) {
+                        Section("Location") {
+                            Map(initialPosition: .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
+                                Marker(transaction.title, coordinate: coordinate)
+                            }
+                            .frame(height: 180)
+                            .listRowInsets(EdgeInsets())
+                            .id("\(coordinate.latitude),\(coordinate.longitude)")
+                        }
+                    }
+                    ReceiptsSection(transaction: transaction)
                 }
-                ReceiptsSection(transaction: transaction)
+                .disabled(awaitsReload)
             } else if loadFailed {
                 UnavailableStateSection(title: AppLanguage.text("Couldn't load transaction"), systemImage: "exclamationmark.triangle") {
                     await reload()
@@ -98,13 +124,17 @@ struct TransactionDetailView: View {
                 LoadingStateSection(title: AppLanguage.text("Loading transaction"))
             }
         }
+        .onChange(of: loaded, initial: true) { _, loaded in
+            kept = loaded
+        }
         .refreshable {
-            for field in [Field.title, .amount, .notes] where refused[field] != nil || saves.errors[field] == Self.keptAfterConflict {
+            let discarded = [Field.title, .amount, .notes].filter { refused[$0] != nil || saves.errors[$0] == Self.keptAfterConflict }
+            for field in discarded {
                 saves.errors[field] = nil
             }
             refused = [:]
             async let zone = model.loadServerTimeZone()
-            await reload()
+            await reload(discarding: Set(discarded))
             zoneUnavailable = await zone == nil
         }
         .detailTitle(titleDraft)
@@ -137,6 +167,7 @@ struct TransactionDetailView: View {
                     } label: {
                         Label("More Actions", systemImage: "ellipsis")
                     }
+                    .disabled(awaitsReload)
                 }
             }
         }
@@ -169,6 +200,7 @@ struct TransactionDetailView: View {
             Button("Delete", role: .destructive) {
                 Task {
                     if await model.deleteTransaction(id: transactionID) {
+                        kept = nil
                         dismiss()
                     } else {
                         actionError = model.lastError?.message ?? AppLanguage.text("Unable to delete transaction.")
@@ -214,6 +246,11 @@ struct TransactionDetailView: View {
             zoneUnavailable = await zone == nil
             if model.tagOptions == nil {
                 await model.loadTransactionOptions()
+            }
+        }
+        .task(id: awaitsReload) {
+            if awaitsReload {
+                await reloadAfterCancelledSwipeBack()
             }
         }
     }
@@ -345,7 +382,7 @@ struct TransactionDetailView: View {
             .fieldError(saves.errors[.location])
 
             if transaction.type == "expense" {
-                ReimbursedRow(transaction: transaction)
+                ReimbursedRow(transaction: transaction, open: loaded?.open?.results)
             }
             if transaction.type == "expense" && transaction.reimbursedTotalCents > 0 {
                 LabeledContent {
@@ -359,7 +396,7 @@ struct TransactionDetailView: View {
             }
 
             if transaction.type == "income", transaction.isReimbursement,
-               let reimbursements = model.transactionReimbursements, reimbursements.mode == "income"
+               let reimbursements = loaded?.reimbursements, reimbursements.mode == "income"
             {
                 LabeledContent("Remaining") {
                     AmountText(reimbursements.remainingToAllocateCents ?? 0)
@@ -403,7 +440,7 @@ struct TransactionDetailView: View {
 
     @ViewBuilder
     private func reimbursements(_ transaction: TransactionDetail) -> some View {
-        if let reimbursements = model.transactionReimbursements {
+        if let reimbursements = loaded?.reimbursements {
             if transaction.type == "expense", reimbursements.mode == "expense",
                let allocations = reimbursements.allocationsIn, !allocations.isEmpty
             {
@@ -435,7 +472,7 @@ struct TransactionDetailView: View {
                     }
                 }
                 .expensesRowBackground()
-                AllocationSearchSection(transactionID: transaction.id)
+                AllocationSearchSection(transactionID: transaction.id, ready: !awaitsReload)
             }
         }
     }
@@ -504,9 +541,12 @@ struct TransactionDetailView: View {
     private static var keptAfterConflict: String { AppLanguage.text("This transaction changed elsewhere, so this wasn't saved. Edit it again to save, or pull down to discard it.") }
 
     private func save(_ field: Field, _ change: ((inout TransactionMutationRequest) -> Void)?) {
-        saves.save(field, stored: { transaction.map { TransactionMutationRequest($0, serverTimeZone: model.serverTimeZone) } }, commit: { body in
+        saves.save(field, stored: { keptIsStale ? nil : transaction.map { TransactionMutationRequest($0, serverTimeZone: model.serverTimeZone) } }, commit: { body in
             if let saved = await model.updateTransaction(id: transactionID, body: body) {
                 body.expectedUpdatedAt = saved.updatedAt
+                if model.selectedTransaction?.id != transactionID {
+                    keptIsStale = true
+                }
                 return nil
             }
             if let error = model.lastError, error.statusCode == 409 {
@@ -629,17 +669,57 @@ struct TransactionDetailView: View {
         }
     }
 
-    private func reload() async {
-        loadFailed = false
-        if let transaction {
-            fillDrafts(transaction, keeping: Set(refused.keys))
+    private func reloadAfterCancelledSwipeBack() async {
+        try? await Task.sleep(for: .milliseconds(500))
+        if !Task.isCancelled, !reloading {
+            await reload()
         }
-        await model.loadTransactionDetail(id: transactionID)
+    }
+
+    private func reload(discarding discarded: Set<Field> = []) async {
+        loadFailed = false
+        reloading = true
+        defer { reloading = false }
+        let previous = keptIsStale ? nil : transaction
+        if let previous {
+            fillDrafts(previous, keeping: Set(refused.keys).union(typing(over: previous).subtracting(discarded)))
+        }
+        let answered = await model.loadTransactionDetail(id: transactionID)
+        if !answered, awaitsReload, !Task.isCancelled {
+            kept = nil
+            loadFailed = true
+            return
+        }
         guard let transaction else {
             loadFailed = true
             return
         }
-        fillDrafts(transaction, keeping: Set(refused.keys))
+        keptIsStale = model.selectedTransaction?.id != transactionID
+        let typed = typing(over: previous ?? transaction).subtracting(discarded)
+        fillDrafts(transaction, keeping: Set(refused.keys).union(typed))
+        if let previous {
+            for field in typed where ![filled(field, from: previous), draft(field)].contains(filled(field, from: transaction)) {
+                refused[field] = draft(field)
+                saves.errors[field] = Self.keptAfterConflict
+            }
+        }
+    }
+
+    private func typing(over transaction: TransactionDetail) -> Set<Field> {
+        guard let focus, let draft = draft(focus) else {
+            return []
+        }
+        return draft == filled(focus, from: transaction) ? [] : [focus]
+    }
+
+    private func filled(_ field: Field, from transaction: TransactionDetail) -> String? {
+        let shown = shown(transaction)
+        return switch field {
+        case .title: shown.title
+        case .amount: AppFormatters.amountInput(shown.amountCents)
+        case .notes: shown.description ?? ""
+        default: nil
+        }
     }
 
     private func fillDrafts(_ transaction: TransactionDetail, keeping typed: Set<Field>) {
@@ -980,17 +1060,15 @@ private struct ReceiptsSection: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxHeight: 240)
             case .unavailable?:
                 Image(systemName: "doc.richtext")
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
-                    .frame(height: 120)
             case nil:
                 ProgressView()
-                    .frame(height: 120)
             }
         }
+        .frame(height: files.contains(where: isImage) ? 240 : 120)
         .frame(maxWidth: .infinity)
         .padding(Spacing.m)
         .background(ExpensesTheme.day(for: scheme), in: .rect(cornerRadius: 10))
@@ -1432,6 +1510,7 @@ private struct AllocationSearchSection: View {
     @Environment(AppModel.self) private var model
 
     let transactionID: Int
+    let ready: Bool
 
     @State private var query = ""
     @State private var allocating: ReimbursementExpenseSearchItem?
@@ -1449,7 +1528,10 @@ private struct AllocationSearchSection: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
             }
-            .task(id: query) {
+            .task(id: ready ? query : nil) {
+                guard ready else {
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled {
                     await search()
@@ -1474,7 +1556,7 @@ private struct AllocationSearchSection: View {
                 Text(amountError ?? AppLanguage.text("Up to \(model.amountString(result.allocatedToThisCents + result.suggestedAmountCents))"))
             }
 
-            if let results = model.reimbursementExpenseSearch?.results {
+            if ready, let results = model.reimbursementExpenseSearch?.results {
                 if results.isEmpty {
                     Text("No matching expenses")
                         .foregroundStyle(.secondary)
@@ -1583,6 +1665,7 @@ private struct ReimbursedRow: View {
     @Environment(\.colorScheme) private var scheme
 
     let transaction: TransactionDetail
+    let open: [OpenReimbursement]?
 
     @State private var allocating: OpenReimbursement?
     @State private var amount = ""
@@ -1590,7 +1673,7 @@ private struct ReimbursedRow: View {
     @State private var error: String?
 
     var body: some View {
-        if let open = model.openReimbursements?.results {
+        if let open {
             Menu {
                 if open.isEmpty {
                     Text("No reimbursements left to allocate")

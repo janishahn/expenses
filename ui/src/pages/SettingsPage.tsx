@@ -385,6 +385,7 @@ function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor; onClose: (
       balance: balanceCents === null ? t("Enter a valid balance.") : undefined,
     }
     setErrors(nextErrors)
+    remove.reset()
     if (nextErrors.asOf || nextErrors.balance) return
     save.mutate({ as_of_at: `${asOf}:00`, balance_cents: balanceCents, note: note.trim() || null })
   }
@@ -403,7 +404,10 @@ function SnapshotDialog({ anchor, onClose }: { anchor: BalanceAnchor; onClose: (
           variant="danger"
           disabled={remove.isPending}
           onClick={async () => {
-            if (await confirmSnapshotDelete()) remove.mutate(anchor.id)
+            if (!(await confirmSnapshotDelete())) return
+            setErrors({})
+            save.reset()
+            remove.mutate(anchor.id)
           }}
         >{t("Delete")}</Button>
       }

@@ -97,8 +97,10 @@ struct ImportStatementSheet: View {
                     DiscardButton(hasChanges: hasInput)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(importing ? AppLanguage.text("Importing…") : AppLanguage.text("Import"), role: .confirm) {
+                    Button(role: .confirm) {
                         Task { await commit() }
+                    } label: {
+                        BusyLabel(AppLanguage.text("Import"), busy: importing)
                     }
                     .disabled(importing || reading || fileURL == nil)
                 }

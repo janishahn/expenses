@@ -56,8 +56,10 @@ struct LegacyImportView: View {
         .toolbar {
             if preview != nil {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(importing ? AppLanguage.text("Importing…") : AppLanguage.text("Import")) {
+                    Button {
                         confirmingImport = true
+                    } label: {
+                        BusyLabel(AppLanguage.text("Import"), busy: importing)
                     }
                     .disabled(importing)
                 }

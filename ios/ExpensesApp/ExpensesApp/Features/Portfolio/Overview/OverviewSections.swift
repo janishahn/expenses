@@ -507,6 +507,7 @@ struct OverviewTagsSection: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.portfolioNavigator) private var navigator
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded: Set<String> = []
 
     let allocation: Result<PortfolioTagAllocation, APIErrorInfo>
@@ -685,7 +686,7 @@ struct OverviewTagsSection: View {
         guard !line.members.isEmpty else {
             return
         }
-        withAnimation {
+        withAnimation(reduceMotion ? nil : .default) {
             if expanded.contains(line.id) {
                 expanded.remove(line.id)
             } else {
@@ -783,38 +784,24 @@ private extension View {
 
 struct OverviewPeriodSection: View {
     let performance: Result<PortfolioPerformance, APIErrorInfo>?
+    let latest: PortfolioPerformance?
     let range: PortfolioRangeSelection
 
     var body: some View {
+        let data = try? performance?.get()
         Section {
-            switch performance {
-            case nil:
-                Text("Loading…")
-                    .foregroundStyle(.secondary)
-            case .failure:
+            if case .failure = performance {
                 Text("Figures are unavailable")
                     .foregroundStyle(.secondary)
-            case .success(let data):
-                row(AppLanguage.text("Opening value")) {
-                    AmountText(data.startValueCents)
-                }
-                row(AppLanguage.text("Net invested")) {
-                    AmountText(data.flowCents, signed: true)
-                }
-                row(AppLanguage.text("Price gain")) {
-                    AmountText(data.priceGainCents, signed: true)
-                }
-                row(AppLanguage.text("Dividends")) {
-                    AmountText(data.dividendsCents, signed: true)
-                }
-                row(AppLanguage.text("Taxes")) {
-                    AmountText(-data.taxesCents, signed: true)
-                }
-                row(AppLanguage.text("Fees")) {
-                    AmountText(-data.feesCents, signed: true)
-                }
+            } else {
+                amountRow(AppLanguage.text("Opening value"), data?.startValueCents, signed: false)
+                amountRow(AppLanguage.text("Net invested"), data?.flowCents)
+                amountRow(AppLanguage.text("Price gain"), data?.priceGainCents)
+                amountRow(AppLanguage.text("Dividends"), data?.dividendsCents)
+                amountRow(AppLanguage.text("Taxes"), (data?.taxesCents).map(-))
+                amountRow(AppLanguage.text("Fees"), (data?.feesCents).map(-))
                 row(AppLanguage.text("Money-weighted return")) {
-                    if let irr = data.irr {
+                    if let data, let irr = data.irr {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: Spacing.xs) {
                                 irrText(irr, annualized: data.irrAnnualized)
@@ -829,21 +816,24 @@ struct OverviewPeriodSection: View {
                 }
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     row(AppLanguage.text("Max drawdown")) {
-                        Text(data.maxDrawdown.map(AppFormatters.percentChange) ?? "–")
+                        Text(data?.maxDrawdown.map(AppFormatters.percentChange) ?? "–")
                     }
                     Group {
-                        if data.maxDrawdown != nil, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
-                            Text(AppFormatters.fromTo(from, to))
-                        }
-                        if let benchmark = data.benchmark, let drawdown = benchmark.maxDrawdown {
-                            Text("\(BenchmarkPreset.name(benchmark.instrument)) \(AppFormatters.percentChange(drawdown))")
+                        if let data {
+                            drawdownDetail(data)
+                        } else if let latest {
+                            drawdownDetail(latest)
+                                .hidden()
+                        } else {
+                            Text("–")
+                                .hidden()
                         }
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
-                if range.window().end != nil && !data.unpriced.isEmpty {
+                if let data, range.window().end != nil && !data.unpriced.isEmpty {
                     Text(unpricedText(data.unpriced.count))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -853,7 +843,7 @@ struct OverviewPeriodSection: View {
             AdaptiveRow(alignment: .firstTextBaseline) {
                 Text("Period")
             } trailing: {
-                if case .success(let data) = performance {
+                if let data {
                     Text(range.sinceDay(first: data.start).map { "since \(AppFormatters.portfolioDate($0))" }
                         ?? AppFormatters.dateRange(data.start, data.end))
                 }
@@ -870,6 +860,26 @@ struct OverviewPeriodSection: View {
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func amountRow(_ label: String, _ cents: Int?, signed: Bool = true) -> some View {
+        row(label) {
+            if let cents {
+                AmountText(cents, signed: signed)
+            } else {
+                Text("–")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func drawdownDetail(_ data: PortfolioPerformance) -> some View {
+        if data.maxDrawdown != nil, let from = data.maxDrawdownFrom, let to = data.maxDrawdownTo {
+            Text(AppFormatters.fromTo(from, to))
+        }
+        if let benchmark = data.benchmark, let drawdown = benchmark.maxDrawdown {
+            Text("\(BenchmarkPreset.name(benchmark.instrument)) \(AppFormatters.percentChange(drawdown))")
+        }
     }
 
     @ViewBuilder

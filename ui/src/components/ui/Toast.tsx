@@ -60,7 +60,7 @@ export function ToastHost() {
     >
       {toast ? (
         <>
-          <span className={s.toastText}>{toast.message}</span>
+          <span key={toast.id} className={s.toastText}>{toast.message}</span>
           {toast.action ? (
             <Button variant="quiet" onClick={() => runAction(toast)}>
               {toast.action.label}

@@ -105,8 +105,8 @@ export function SymbolDialog({ instrument, onClose }: { instrument: PortfolioIns
       footer={
         <>
           <Button variant="ghost" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" type="submit" form={formId} disabled={save.isPending || !symbol.trim()}>
-            {save.isPending ? t("Checking…") : t("Change symbol")}
+          <Button variant="primary" type="submit" form={formId} disabled={save.isPending || !symbol.trim()} aria-busy={save.isPending || undefined}>
+            {t("Change symbol")}
           </Button>
         </>
       }

@@ -12,7 +12,7 @@ import { confirmDialog } from "../components/confirm"
 import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { CategoryGlyph } from "../components/ui/CategoryGlyph"
-import { EmptyState, Status } from "../components/ui/EmptyState"
+import { Status } from "../components/ui/EmptyState"
 import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
 import { PeekSection } from "../components/ui/Peek"
@@ -374,7 +374,7 @@ export function RuleUpcoming({ rule }: { rule: RecurringRule }) {
       {dates.length ? (
         <Status wrap>{nextDatesText(dates, now)}</Status>
       ) : (
-        <EmptyState inline>{upcoming.isLoading ? t("Loading…") : t("None")}</EmptyState>
+        <Status>{upcoming.isLoading ? t("Loading…") : t("None")}</Status>
       )}
     </PeekSection>
   )
@@ -419,9 +419,9 @@ export function RulePosted({ rule, limit }: { rule: RecurringRule; limit?: numbe
           })}
         </List>
       ) : (
-        <EmptyState inline>
+        <Status wrap>
           {posted.isLoading ? t("Loading…") : posted.isError ? getApiErrorMessage(posted.error, t("Unable to load posted transactions.")) : t("None yet")}
-        </EmptyState>
+        </Status>
       )}
     </PeekSection>
   )

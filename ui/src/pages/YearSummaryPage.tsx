@@ -265,7 +265,9 @@ function YearSummaryPage() {
         <>
           <PercentChange percent={period.ttwror * 100} /> {t("return")}{data.year === thisYear ? t(" so far") : ""}
         </>
-      ) : returns.data || returns.isLoading ? undefined : (
+      ) : returns.data ? undefined : returns.isLoading ? (
+        t("Loading…")
+      ) : (
         t("Unavailable")
       ),
   }

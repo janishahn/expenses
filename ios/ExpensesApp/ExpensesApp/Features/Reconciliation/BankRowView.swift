@@ -3,6 +3,7 @@ import SwiftUI
 struct BankRowView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let row: BankStatementRow
     let resolved: Bool
@@ -83,7 +84,7 @@ struct BankRowView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: found) {
                 if found != nil {
-                    withAnimation {
+                    withAnimation(reduceMotion ? nil : .default) {
                         proxy.scrollTo("match", anchor: .top)
                     }
                 }

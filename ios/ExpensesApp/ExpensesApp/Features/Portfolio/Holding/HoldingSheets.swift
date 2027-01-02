@@ -150,8 +150,10 @@ struct SymbolSheet: View {
                         .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? AppLanguage.text("Checking…") : AppLanguage.text("Save"), role: .confirm) {
+                    Button(role: .confirm) {
                         Task { await save(trimmed) }
+                    } label: {
+                        BusyLabel(AppLanguage.text("Save"), busy: saving)
                     }
                     .disabled(saving || trimmed.isEmpty)
                 }

@@ -6681,16 +6681,6 @@
         }
       }
     },
-    "Generating…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird erstellt…"
-          }
-        }
-      }
-    },
     "Green": {
       "localizations": {
         "de": {
@@ -12167,16 +12157,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ gespeichert"
-          }
-        }
-      }
-    },
-    "Saving": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gespeichert"
           }
         }
       }

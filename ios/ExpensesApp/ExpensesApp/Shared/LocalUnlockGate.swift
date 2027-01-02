@@ -352,11 +352,11 @@ private struct LockedSignInView: View {
                         .authFieldRow(.password, focus: $focusedField)
                 }
 
-                if let message = signInError ?? failure {
-                    Text(message)
-                        .foregroundStyle(ExpensesTheme.expense(for: scheme))
-                        .padding(.horizontal, Spacing.l)
-                }
+                let message = signInError ?? failure
+                Text(message ?? " ")
+                    .foregroundStyle(ExpensesTheme.expense(for: scheme))
+                    .padding(.horizontal, Spacing.l)
+                    .accessibilityHidden(message == nil)
             }
         } actions: {
             AuthPrimaryButton(AppLanguage.text("Sign In")) {

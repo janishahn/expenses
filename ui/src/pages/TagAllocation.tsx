@@ -12,7 +12,7 @@ import { term } from "../app/terms"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
-import { Dialog } from "../components/ui/Dialog"
+import { Dialog, ErrorText } from "../components/ui/Dialog"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Sheet } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
@@ -24,7 +24,7 @@ const COLUMNS: Columns = {
 }
 const INVEST_COLUMNS: Columns = {
   columns: "28px minmax(0, 1fr) 130px 64px 64px 80px 130px",
-  mobileColumns: "28px minmax(0, 1fr) 56px 72px auto",
+  mobileColumns: "28px minmax(0, 1fr) 56px 72px minmax(58px, auto)",
 }
 const MEMBER_COLUMNS: Columns = {
   columns: "28px 18px minmax(0, 1fr) 130px 64px 64px 80px",
@@ -80,7 +80,7 @@ function TargetsDialog({ tags, targets, onClose }: { tags: string[]; targets: Po
           <span>{formatPercent(total / 100)}</span>
         </Field>
       </FieldGrid>
-      {total > 10_000 ? <FieldError>{t("Targets add up to more than 100 %")}</FieldError> : null}
+      {total > 10_000 ? <ErrorText>{t("Targets add up to more than 100 %")}</ErrorText> : null}
       {save.isError ? <FieldError>{getApiErrorMessage(save.error, t("Unable to save the targets."))}</FieldError> : null}
     </Dialog>
   )
@@ -104,7 +104,8 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
     .filter((tag): tag is string => Boolean(tag))
     .sort((a, b) => a.localeCompare(b))
   if (!data || !tags.length) return null
-  const investing = invest > 0 && data.invest_cents === invest
+  const investing = invest > 0
+  const suggested = data.invest_cents === invest
   const columns = investing ? INVEST_COLUMNS : COLUMNS
   const shareOf = (row: (typeof data.rows)[number]) => (data.value_cents ? (row.value_cents / data.value_cents) * 100 : null)
   const valueOf = new Map(holdings.holdings.map((holding) => [holding.instrument.id, holding.value_cents]))
@@ -180,7 +181,7 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
                   {row.target_bp != null && shareOf(row) !== null ? formatPoints((shareOf(row) ?? 0) - row.target_bp / 100) : "–"}
                 </Cell>
                 {investing ? (
-                  <AmountCell>{row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>
+                  <AmountCell>{suggested && row.suggested_cents ? <Amount cents={row.suggested_cents} /> : "–"}</AmountCell>
                 ) : null}
               </Row>
               {open
@@ -203,7 +204,7 @@ export function TagAllocation({ holdings }: { holdings: PortfolioHoldings }) {
             </Fragment>
           )
         })}
-        {investing && data.unassigned_cents ? (
+        {investing && suggested && data.unassigned_cents ? (
           <Row {...columns}>
             <span />
             <Cell tone="muted">{t("Without a target")}</Cell>

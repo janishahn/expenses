@@ -885,7 +885,7 @@ export function WeekdayBars({
 }
 
 export function ChartLoading(
-  props: { height: number; axis?: "line" | "columns" } | { bands: number } | { children: ReactNode }
+  props: { height: number; axis?: "line" | "columns"; text?: string } | { bands: number } | { children: ReactNode }
 ) {
   return (
     <div className={s.chartLoading}>
@@ -923,7 +923,7 @@ export function ChartLoading(
           props.children
         )}
       </div>
-      <EmptyState inline>{t("Loading…")}</EmptyState>
+      <EmptyState inline>{"text" in props && props.text ? props.text : t("Loading…")}</EmptyState>
     </div>
   )
 }

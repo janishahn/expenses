@@ -263,6 +263,7 @@ export function useCorrections(depotIds: number[]): {
   snapshots: PortfolioSnapshot[]
   entries: PortfolioDerivedEntry[]
   isLoading: boolean
+  entriesLoading: boolean
   isError: boolean
 } {
   const queries = useQueries({
@@ -288,6 +289,7 @@ export function useCorrections(depotIds: number[]): {
     snapshots,
     entries,
     isLoading: queries.some((query) => query.isLoading),
+    entriesLoading: queries.some((query, index) => index % 2 === 1 && query.isLoading),
     isError: queries.some((query) => query.isError),
   }
 }

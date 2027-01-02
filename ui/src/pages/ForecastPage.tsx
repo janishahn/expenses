@@ -333,7 +333,7 @@ function ForecastPage() {
 
   const legend: LegendEntry[] = [
     { key: "expected", label: mode === "full" ? t("Likely") : t("Recurring only"), color: "var(--ink)", mark: "line" },
-    ...(recurringOnly ? [{ key: "recurring", label: t("Recurring only"), color: "var(--ink-3)", mark: "line" as const }] : []),
+    ...(recurringOnly || recurringReference.isLoading ? [{ key: "recurring", label: t("Recurring only"), color: "var(--ink-3)", mark: "line" as const }] : []),
     ...(interval ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
   ]
 

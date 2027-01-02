@@ -46,7 +46,7 @@ struct AIUsageView: View {
             }
         }
         .navigationTitle(scope?.model ?? AppLanguage.text("AI Usage"))
-        .navigationSubtitle(scope.map { AIUsage.featureName($0.feature) } ?? period.title)
+        .navigationSubtitle(scope.map { AIUsage.featureName($0.feature) } ?? (loadedPeriod ?? period).title)
         .expensesScreenStyle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -63,7 +63,6 @@ struct AIUsageView: View {
         }
         .task(id: period) {
             if loadedPeriod != period {
-                usage = nil
                 chatLimit = Self.chatPage
             }
             await load()
@@ -149,7 +148,7 @@ struct AIUsageView: View {
             Section {
                 ForEach(group, id: \.self) { slice in
                     NavigationLink {
-                        AIUsageView(scope: slice.scope, period: period)
+                        AIUsageView(scope: slice.scope, period: loadedPeriod ?? period)
                     } label: {
                         SliceRow(slice: slice, color: ExpensesTheme.series(slices.firstIndex(of: slice)!, for: scheme))
                     }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 enum ExpensesAppStorage {
     static let baseURLKey = "expenses.baseURL"
@@ -185,10 +186,6 @@ final class AppModel {
 
     var activeTags: [TagOption] {
         tagOptions?.filter { $0.archivedAt == nil } ?? []
-    }
-
-    var showsDashboardInitialLoading: Bool {
-        dashboard == nil && dashboardLoadState.showsInitialPlaceholder
     }
 
     var showsDashboardLoadFailed: Bool { dashboard == nil && dashboardLoadState == .failed }
@@ -486,7 +483,6 @@ final class AppModel {
         let requestPeriod = dashboardPeriod
         let requestExcludedTagIDs = dashboardExcludedTagIDs
         let hadContent = dashboard != nil
-        let started = ContinuousClock.now
         if !hadContent {
             dashboardLoadState = .loading
         }
@@ -503,10 +499,6 @@ final class AppModel {
                 excludedTagIDs: requestExcludedTagIDs,
                 token: token
             )
-            guard loadID == dashboardLoadID else {
-                return
-            }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent, since: started)
             guard loadID == dashboardLoadID else {
                 return
             }
@@ -584,7 +576,6 @@ final class AppModel {
         let loadID = transactionsLoadID
         let page = nextPage ? (transactions?.page ?? 0) + 1 : 1
         let hadContent = transactions != nil
-        let started = ContinuousClock.now
         let replacesRows = !nextPage && loadedTransactionQuery != query
         if !hadContent {
             transactionsLoadState = .loading
@@ -598,10 +589,6 @@ final class AppModel {
         }
         do {
             var response = try await apiClient.transactions(query, page: page, token: token)
-            guard loadID == transactionsLoadID else {
-                return
-            }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent, since: started)
             guard loadID == transactionsLoadID else {
                 return
             }
@@ -681,7 +668,9 @@ final class AppModel {
             if var uncategorizedTransactions {
                 uncategorizedTransactions.items.removeAll { transactionIDs.contains($0.id) }
                 uncategorizedTransactions.total -= transactionIDs.count
-                self.uncategorizedTransactions = uncategorizedTransactions
+                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default) {
+                    self.uncategorizedTransactions = uncategorizedTransactions
+                }
             }
             await loadUncategorizedTransactions()
             try await reloadPrimaryData()
@@ -1181,11 +1170,11 @@ final class AppModel {
         return deleted
     }
 
-    func loadTransactionDetail(id: Int) async {
+    func loadTransactionDetail(id: Int) async -> Bool {
         guard let token else {
-            return
+            return false
         }
-        await runRequest {
+        return await runRequestReturningSuccess {
             try await refreshTransactionDetail(id: id, token: token, replacingShown: true)
             reimbursementExpenseSearch = nil
         }
@@ -2344,13 +2333,6 @@ final class AppModel {
         }
     }
 
-    private func waitForInitialLoadTransitionIfNeeded(hadContent: Bool, since started: ContinuousClock.Instant) async {
-        guard !hadContent else {
-            return
-        }
-        try? await Task.sleep(until: started + .milliseconds(180))
-    }
-
     private func reloadPrimaryData() async throws {
         guard let token else {
             return
@@ -2540,15 +2522,6 @@ private enum PrimaryLoadState: Equatable {
     case loading
     case loaded
     case failed
-
-    var showsInitialPlaceholder: Bool {
-        switch self {
-        case .idle, .loading:
-            true
-        case .loaded, .failed:
-            false
-        }
-    }
 }
 
 enum DeviceIdentity {

@@ -219,6 +219,9 @@ struct YearSummaryCard: View {
             }
         } else if case .failure = returns {
             Text("Unavailable")
+        } else if returns == nil {
+            Text("–")
+                .hidden()
         }
     }
 

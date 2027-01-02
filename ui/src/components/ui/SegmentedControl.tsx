@@ -14,7 +14,7 @@ export type SegmentOption<T extends string> = {
   accessibleLabel?: string
   icon?: Icon
   iconOnly?: boolean
-  count?: number
+  count?: number | "–"
   disabled?: boolean
 }
 

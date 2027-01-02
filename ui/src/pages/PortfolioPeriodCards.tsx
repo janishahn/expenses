@@ -9,7 +9,7 @@ import { term } from "../app/terms"
 import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
-import { ColumnChart } from "../components/ui/Charts"
+import { ChartLoading, ColumnChart } from "../components/ui/Charts"
 import { ReturnGrid, type ReturnGridRow } from "../components/ui/Grids"
 import { Dialog } from "../components/ui/Dialog"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
@@ -34,52 +34,52 @@ export function PeriodCard({
   performance,
   since,
   failed,
+  comparison,
   note,
 }: {
   performance: PortfolioPerformance | undefined
   since: string | null
   failed: boolean
+  comparison: PortfolioInstrument | null
   note?: ReactNode
 }) {
-  if (!performance) {
+  if (!performance && failed) {
     return (
       <Sheet title={t("Period")}>
-        <EmptyState inline>{failed ? t("Figures are unavailable") : t("Loading…")}</EmptyState>
+        <EmptyState inline>{t("Figures are unavailable")}</EmptyState>
       </Sheet>
     )
   }
-  const benchmark = performance.benchmark
+  const figure = (show: (loaded: PortfolioPerformance) => ReactNode) => (performance ? show(performance) : "–")
+  const benchmark = performance?.benchmark
+  const drawdownDetail = performance
+    ? benchmark && benchmark.max_drawdown !== null
+      ? `${benchmarkName(benchmark.instrument)} ${percent(benchmark.max_drawdown)}`
+      : undefined
+    : comparison
+      ? `${benchmarkName(comparison)} –`
+      : undefined
   return (
-    <Sheet title={t("Period")} meta={since ? t("since {date}", { date: formatUnbrokenDate(since) }) : formatDateRange(performance.start, performance.end)}>
+    <Sheet
+      title={t("Period")}
+      meta={!performance ? t("Loading…") : since ? t("since {date}", { date: formatUnbrokenDate(since) }) : formatDateRange(performance.start, performance.end)}
+    >
       <PropertyList wide keepRows>
-        <Property label={t("Opening value")}>
-          <Amount cents={performance.start_value_cents} />
-        </Property>
-        <Property {...term("Net invested")}>
-          <Amount cents={performance.flow_cents} kind="signed" />
-        </Property>
-        <Property label={t("Price gain")}>
-          <Gain cents={performance.price_gain_cents} />
-        </Property>
-        <Property label={t("Dividends")}>
-          <Gain cents={performance.dividends_cents} />
-        </Property>
-        <Property label={t("Taxes")}>
-          <Gain cents={-performance.taxes_cents} />
-        </Property>
-        <Property label={t("Fees")}>
-          <Gain cents={-performance.fees_cents} />
-        </Property>
+        <Property label={t("Opening value")}>{figure((loaded) => <Amount cents={loaded.start_value_cents} />)}</Property>
+        <Property {...term("Net invested")}>{figure((loaded) => <Amount cents={loaded.flow_cents} kind="signed" />)}</Property>
+        <Property label={t("Price gain")}>{figure((loaded) => <Gain cents={loaded.price_gain_cents} />)}</Property>
+        <Property label={t("Dividends")}>{figure((loaded) => <Gain cents={loaded.dividends_cents} />)}</Property>
+        <Property label={t("Taxes")}>{figure((loaded) => <Gain cents={-loaded.taxes_cents} />)}</Property>
+        <Property label={t("Fees")}>{figure((loaded) => <Gain cents={-loaded.fees_cents} />)}</Property>
         <Property {...term("Money-weighted return")}>
-          {performance.irr === null ? "–" : performance.irr_annualized ? t("{return} a year", { return: percent(performance.irr) }) : percent(performance.irr)}
+          {figure(({ irr, irr_annualized }) => (irr === null ? "–" : irr_annualized ? t("{return} a year", { return: percent(irr) }) : percent(irr)))}
         </Property>
-        <Property
-          {...term("Max drawdown")}
-          detail={benchmark && benchmark.max_drawdown !== null ? `${benchmarkName(benchmark.instrument)} ${percent(benchmark.max_drawdown)}` : undefined}
-        >
-          {performance.max_drawdown !== null && performance.max_drawdown_from && performance.max_drawdown_to
-            ? `${percent(performance.max_drawdown)} ${formatFromTo(performance.max_drawdown_from, performance.max_drawdown_to)}`
-            : "–"}
+        <Property {...term("Max drawdown")} detail={drawdownDetail}>
+          {figure(({ max_drawdown, max_drawdown_from, max_drawdown_to }) =>
+            max_drawdown !== null && max_drawdown_from && max_drawdown_to
+              ? `${percent(max_drawdown)} ${formatFromTo(max_drawdown_from, max_drawdown_to)}`
+              : "–"
+          )}
         </Property>
       </PropertyList>
       {note}
@@ -119,6 +119,8 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
   })
   const periods = (by === "month" ? returns.data?.months : returns.data?.years) ?? []
   const shown = by === "month" ? periods.slice(-MONTHS_SHOWN) : periods
+  const height = isDesktop ? 160 : 140
+  const showsGrid = isDesktop && by === "month"
   const label = (period: Period, index: number) => (index === shown.length - 1 ? t("{value}, in progress", { value: periodLabel(period) }) : periodLabel(period))
   return (
     <ChartCard
@@ -138,7 +140,16 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
         { key: "return", label: <Term {...term("Time-weighted return")} />, color: GAIN_COLOR },
         { key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" },
       ]}
-      empty={returns.isLoading ? t("Loading…") : !returns.data ? t("Returns are unavailable") : !periods.length ? t("No returns yet") : undefined}
+      empty={returns.isLoading ? undefined : !returns.data ? t("Returns are unavailable") : !periods.length ? t("No returns yet") : undefined}
+      loading={
+        !returns.isLoading ? undefined : showsGrid ? (
+          <ChartLoading>
+            <ReturnGrid months={MONTH_HEADS} rows={[{ key: "loading", label: "–", cells: MONTH_HEADS.map(() => null), total: null }]} totalLabel={t("Year")} />
+          </ChartLoading>
+        ) : (
+          <ChartLoading height={height} axis="columns" />
+        )
+      }
       table={() => (
         <ChartTable
           label={by === "month" ? t("Returns by month") : t("Returns by year")}
@@ -157,7 +168,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
       )}
     >
       {(focus) =>
-        isDesktop && by === "month" && returns.data ? (
+        showsGrid && returns.data ? (
           <ReturnGrid months={MONTH_HEADS} rows={returnRows(returns.data)} totalLabel={t("Year")} />
         ) : (
         <ColumnChart
@@ -167,7 +178,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
           negativeColor="var(--ink-2)"
           minSpan={2}
           partial={shown.length - 1}
-          height={isDesktop ? 160 : 140}
+          height={height}
           formatY={formatPercentTick}
           focus={focus}
           tooltip={(index) => (

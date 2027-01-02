@@ -67,7 +67,12 @@ export function DepotDialog({
   })
   const pending = save.isPending || archive.isPending || remove.isPending
   const error = save.error ?? archive.error ?? remove.error
+  const clearErrors = () => {
+    setNameError(null)
+    for (const mutation of [save, archive, remove]) mutation.reset()
+  }
   const submit = () => {
+    clearErrors()
     if (!name.trim()) {
       setNameError(t("Enter a name."))
       return
@@ -85,7 +90,10 @@ export function DepotDialog({
       footerStart={
         depot ? (
           <>
-            <Button variant="ghost" disabled={pending} onClick={() => archive.mutate(depot.archived_at ? "restore" : "archive")}>
+            <Button variant="ghost" disabled={pending} onClick={() => {
+                clearErrors()
+                archive.mutate(depot.archived_at ? "restore" : "archive")
+              }}>
               {depot.archived_at ? t("Restore") : t("Archive")}
             </Button>
             <Button
@@ -93,7 +101,9 @@ export function DepotDialog({
               disabled={pending}
               onClick={async () => {
                 const confirmed = await confirmDialog({ title: t("Delete {name}?", { name: depot.name }), description: t("This cannot be undone.") })
-                if (confirmed) remove.mutate(depot)
+                if (!confirmed) return
+                clearErrors()
+                remove.mutate(depot)
               }}
             >{t("Delete")}</Button>
           </>

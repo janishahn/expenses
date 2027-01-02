@@ -10,10 +10,12 @@ struct InsightsView: View {
 
     @State private var query = TransactionQuery()
     @State private var spreadDurables = false
-    @State private var loadedSpread = false
+    @State private var loadedSpread: Bool? = false
     @State private var presentingFilter = false
     @State private var gridKind = GridKind.expense
-    @State private var insights: (query: TransactionQuery, result: Result<InsightsResponse, APIErrorInfo>)?
+    @State private var loadedGridKind = GridKind.expense
+    @State private var staleGridKind: GridKind?
+    @State private var insights: (query: TransactionQuery?, result: Result<InsightsResponse, APIErrorInfo>)?
     @State private var grids: [GridKind: Result<InsightsMonthGridResponse, APIErrorInfo>] = [:]
     @State private var split: Result<InsightsRecurringSplitResponse, APIErrorInfo>?
     @State private var calendar: Result<DayGrid, APIErrorInfo>?
@@ -41,7 +43,7 @@ struct InsightsView: View {
                     MetricsSection(data: data)
                     IncomeExpensesSection(series: data.series)
                     RecurringSection(split: split)
-                    MonthGridSection(kind: $gridKind, grid: grids[gridKind])
+                    MonthGridSection(selection: $gridKind, kind: shownGridKind, stale: staleGridKind == shownGridKind, grid: grids[shownGridKind])
                     DailySpendingSection(calendar: calendar, openTransactions: openTransactions)
                     BudgetHistorySection(history: budgetHistory, openBudgets: openBudgets)
                 }
@@ -90,8 +92,11 @@ struct InsightsView: View {
                 }
             }
             .task(id: gridKind) {
-                if grids[gridKind] == nil {
+                if staleGridKind != gridKind, case .success = grids[gridKind] {} else {
                     await loadGrid()
+                }
+                if !Task.isCancelled, grids[gridKind] != nil {
+                    loadedGridKind = gridKind
                 }
             }
             .task(id: model.ledgerRevision) {
@@ -108,20 +113,30 @@ struct InsightsView: View {
         }
     }
 
+    private var shownGridKind: GridKind {
+        grids[gridKind] == nil ? loadedGridKind : gridKind
+    }
+
     private func reload() async {
-        loadedSpread = spreadDurables
-        grids = [:]
+        let spreadDurables = spreadDurables
+        loadedSpread = nil
+        insights?.query = nil
+        staleGridKind = shownGridKind
+        grids = grids.filter { $0.key == shownGridKind }
         async let insights: Void = loadInsights()
         async let grid: Void = loadGrid()
         async let windows: Void = loadWindows()
         _ = await (insights, grid, windows)
+        if !Task.isCancelled, spreadDurables == self.spreadDurables {
+            loadedSpread = spreadDurables
+        }
     }
 
     private func loadInsights() async {
         let query = query
         let spreadDurables = spreadDurables
         let result = await model.chart { try await $0.insights(query, spreadDurables: spreadDurables, token: $1) }
-        if !Task.isCancelled, spreadDurables == self.spreadDurables {
+        if !Task.isCancelled, query == self.query, spreadDurables == self.spreadDurables {
             insights = (query, result)
         }
     }
@@ -132,6 +147,9 @@ struct InsightsView: View {
         let result = await model.chart { try await $0.insightsMonthGrid(kind: kind.rawValue, spreadDurables: spreadDurables, token: $1) }
         if !Task.isCancelled, spreadDurables == self.spreadDurables {
             grids[kind] = result
+            if staleGridKind == kind {
+                staleGridKind = nil
+            }
         }
     }
 
@@ -423,16 +441,17 @@ private struct RecurringSection: View {
         Section {
             switch split {
             case nil:
-                ChartMessage(text: AppLanguage.text("Loading…"))
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    ChartMessage(text: AppLanguage.text("Loading…"), minHeight: chartHeight)
+                    legend
+                }
+                .padding(.vertical, Spacing.s)
             case .failure:
                 ChartMessage(text: AppLanguage.text("Recurring spending is unavailable."))
             case .success(let data):
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     chart(data.rows)
-                    ChartLegend {
-                        ChartLegendItem(title: AppLanguage.text("Recurring"), color: ExpensesTheme.recurring(for: scheme), mark: .area)
-                        ChartLegendItem(title: AppLanguage.text("Other"), color: otherColor, mark: .area)
-                    }
+                    legend
                 }
                 .padding(.vertical, Spacing.s)
             }
@@ -440,6 +459,15 @@ private struct RecurringSection: View {
             Text("Recurring spending")
         }
         .expensesRowBackground()
+    }
+
+    private let chartHeight: CGFloat = 150
+
+    private var legend: some View {
+        ChartLegend {
+            ChartLegendItem(title: AppLanguage.text("Recurring"), color: ExpensesTheme.recurring(for: scheme), mark: .area)
+            ChartLegendItem(title: AppLanguage.text("Other"), color: otherColor, mark: .area)
+        }
     }
 
     private var otherColor: Color {
@@ -486,7 +514,7 @@ private struct RecurringSection: View {
             }
         }
         .amountYAxis()
-        .frame(height: 150)
+        .frame(height: chartHeight)
     }
 }
 
@@ -505,13 +533,15 @@ private struct MonthGridRoute: Hashable {
 private struct MonthGridSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Binding var kind: GridKind
+    @Binding var selection: GridKind
 
+    let kind: GridKind
+    let stale: Bool
     let grid: Result<InsightsMonthGridResponse, APIErrorInfo>?
 
     var body: some View {
         Section("By month") {
-            Picker("Rows", selection: $kind) {
+            Picker("Rows", selection: $selection) {
                 Text("Expenses").tag(GridKind.expense)
                 Text("Income").tag(GridKind.income)
                 Text("Tags").tag(GridKind.tag)
@@ -519,46 +549,52 @@ private struct MonthGridSection: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            switch grid {
-            case nil:
-                ChartMessage(text: AppLanguage.text("Loading…"))
-            case .failure:
-                ChartMessage(text: AppLanguage.text("The month grid is unavailable."))
-            case .success(let data) where data.rows.isEmpty:
-                ChartMessage(text: kind == .tag ? AppLanguage.text("No tagged spending in these months.") : AppLanguage.text("Nothing in these months."))
-            case .success(let data):
-                MonthHeads(months: data.months, total: AppLanguage.text("Total"))
-                ForEach(data.rows) { row in
-                    NavigationLink(value: MonthGridRoute(kind: kind, months: data.months, row: row)) {
-                        line(row, color: kind == .tag ? Color.primary : ExpensesTheme.category(model.categoryColor(row.id), for: scheme))
-                    }
-                    .navigationLinkIndicatorVisibility(.hidden)
-                    .listRowInsets(gridRowInsets)
-                }
-                ChipFlow(spacing: Spacing.m) {
-                    HStack(spacing: Spacing.xs) {
-                        Text("Lowest")
-                        ForEach([0.1, 0.26, 0.42, 0.58, 0.75], id: \.self) { share in
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.primary.opacity(share))
-                                .frame(width: 10, height: 10)
-                        }
-                        Text("Highest")
-                    }
-                    HStack(spacing: Spacing.xs) {
-                        InProgressMark()
-                            .frame(width: 10, height: 10)
-                        Text("In progress")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.vertical, Spacing.xs)
-                .accessibilityHidden(true)
-            }
+            rows
+                .disabled(stale || kind != selection)
         }
         .listRowSeparator(.hidden)
         .expensesRowBackground()
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        switch grid {
+        case nil:
+            ChartMessage(text: AppLanguage.text("Loading…"))
+        case .failure:
+            ChartMessage(text: AppLanguage.text("The month grid is unavailable."))
+        case .success(let data) where data.rows.isEmpty:
+            ChartMessage(text: kind == .tag ? AppLanguage.text("No tagged spending in these months.") : AppLanguage.text("Nothing in these months."))
+        case .success(let data):
+            MonthHeads(months: data.months, total: AppLanguage.text("Total"))
+            ForEach(data.rows) { row in
+                NavigationLink(value: MonthGridRoute(kind: kind, months: data.months, row: row)) {
+                    line(row, color: kind == .tag ? Color.primary : ExpensesTheme.category(model.categoryColor(row.id), for: scheme))
+                }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowInsets(gridRowInsets)
+            }
+            ChipFlow(spacing: Spacing.m) {
+                HStack(spacing: Spacing.xs) {
+                    Text("Lowest")
+                    ForEach([0.1, 0.26, 0.42, 0.58, 0.75], id: \.self) { share in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.primary.opacity(share))
+                            .frame(width: 10, height: 10)
+                    }
+                    Text("Highest")
+                }
+                HStack(spacing: Spacing.xs) {
+                    InProgressMark()
+                        .frame(width: 10, height: 10)
+                    Text("In progress")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, Spacing.xs)
+            .accessibilityHidden(true)
+        }
     }
 
     private func line(_ row: InsightsMonthGridRow, color: Color) -> some View {
@@ -658,6 +694,8 @@ private struct DailySpendingSection: View {
 
     private static let cell: CGFloat = 12
     private static let gap: CGFloat = 3
+    private static let monthLabels: CGFloat = 14
+    private static let gridHeight = monthLabels + 7 * (cell + gap) + 2 * Spacing.xxs
     private static let levels = [0.11, 0.24, 0.46, 0.82]
     private static let tickIntensities = [0.3, 0.45, 0.6, 0.8, 1.0]
 
@@ -665,7 +703,13 @@ private struct DailySpendingSection: View {
         Section {
             switch calendar {
             case nil:
-                ChartMessage(text: AppLanguage.text("Loading…"))
+                ChartMessage(text: AppLanguage.text("Loading…"), minHeight: Self.gridHeight)
+                    .padding(.vertical, Spacing.s)
+                LabeledContent("Today") {
+                    Text("–")
+                }
+                levelLegend
+                weekdays(nil)
             case .failure:
                 ChartMessage(text: AppLanguage.text("Daily spending is unavailable."))
             case .success(let days):
@@ -709,7 +753,7 @@ private struct DailySpendingSection: View {
         HStack(alignment: .top, spacing: Spacing.s) {
             VStack(alignment: .leading, spacing: Self.gap) {
                 Color.clear
-                    .frame(height: 14)
+                    .frame(height: Self.monthLabels)
                 ForEach([AppLanguage.text("Mon"), "", AppLanguage.text("Wed"), "", AppLanguage.text("Fri"), "", ""].indices, id: \.self) { row in
                     Text([AppLanguage.text("Mon"), "", AppLanguage.text("Wed"), "", AppLanguage.text("Fri"), "", ""][row])
                         .frame(height: Self.cell)
@@ -721,7 +765,7 @@ private struct DailySpendingSection: View {
                     HStack(spacing: Self.gap) {
                         ForEach(0..<days.weeks, id: \.self) { week in
                             Color.clear
-                                .frame(width: Self.cell, height: 14)
+                                .frame(width: Self.cell, height: Self.monthLabels)
                                 .overlay(alignment: .leading) {
                                     if let label = days.monthLabels[week] {
                                         Text(label)
@@ -829,24 +873,27 @@ private struct DailySpendingSection: View {
         .accessibilityHidden(true)
     }
 
-    private func weekdays(_ data: DayGrid) -> some View {
+    private func weekdays(_ data: DayGrid?) -> some View {
         let symbols = Calendar.current.standaloneWeekdaySymbols
         let names = Array(symbols[1...] + symbols[..<1])
+        let averages = data?.weekdayAvgCents ?? []
         return VStack(alignment: .leading, spacing: Spacing.m) {
             HStack {
                 Text("Average by weekday")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("Weekends \(AppFormatters.percent(data.weekendShare))")
+                if let data {
+                    Text("Weekends \(AppFormatters.percent(data.weekendShare))")
+                }
             }
             .font(.subheadline)
             Chart {
-                ForEach(names.indices, id: \.self) { index in
-                    BarMark(x: .value(AppLanguage.text("Weekday"), names[index]), y: .value(AppLanguage.text("Average"), data.weekdayAvgCents[index]), width: .ratio(0.7))
+                ForEach(averages.indices, id: \.self) { index in
+                    BarMark(x: .value(AppLanguage.text("Weekday"), names[index]), y: .value(AppLanguage.text("Average"), averages[index]), width: .ratio(0.7))
                         .foregroundStyle(index >= 5 ? Color.primary.opacity(0.55) : ExpensesTheme.recurring(for: scheme))
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
                         .accessibilityLabel(names[index])
-                        .accessibilityValue(model.amountString(data.weekdayAvgCents[index]))
+                        .accessibilityValue(model.amountString(averages[index]))
                 }
             }
             .chartXAxis {

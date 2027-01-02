@@ -44,12 +44,6 @@ struct AdminMaintenanceView: View {
                     Label("Legacy SQLite Import", systemImage: "tray.and.arrow.down")
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
-                if let jobResult {
-                    done(jobResult)
-                }
-                if let jobError {
-                    FieldError(jobError)
-                }
             }
             .expensesRowBackground()
 
@@ -100,6 +94,13 @@ struct AdminMaintenanceView: View {
                 }
             }
             .expensesRowBackground()
+
+            if let jobResult {
+                Section {
+                    done(jobResult)
+                }
+                .expensesRowBackground()
+            }
         }
         .navigationTitle("Maintenance")
         .expensesScreenStyle()
@@ -125,6 +126,7 @@ struct AdminMaintenanceView: View {
                 try? FileManager.default.removeItem(at: exportedFile)
             }
         }
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $jobError)
         .alert("Rebuild monthly totals now?", isPresented: $confirmingRebuild) {
             Button("Cancel", role: .cancel) {}
             Button("Rebuild") {

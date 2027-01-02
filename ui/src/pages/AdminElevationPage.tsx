@@ -71,8 +71,8 @@ function AdminElevationPage() {
             actions={
               <>
                 <LinkButton variant="ghost" to="/settings">{t("Cancel")}</LinkButton>
-                <Button type="submit" variant="primary" disabled={submitting}>
-                  {submitting ? t("Checking…") : t("Unlock")}
+                <Button type="submit" variant="primary" disabled={submitting} aria-busy={submitting || undefined}>
+                  {t("Unlock")}
                 </Button>
               </>
             }

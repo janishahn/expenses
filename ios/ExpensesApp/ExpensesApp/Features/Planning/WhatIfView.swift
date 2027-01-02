@@ -63,6 +63,7 @@ private enum Repeat: String, CaseIterable, Identifiable {
 struct WhatIfView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var options: ForecastOptions
     @State private var adjustments: [ForecastScenarioModificationRequest] = []
     @State private var adding: AdjustmentKind?
@@ -182,7 +183,9 @@ struct WhatIfView: View {
             }
             ForEach(adjustments) { adjustment in
                 AdjustmentRow(adjustment: adjustment, rules: rules, categories: categories, impact: impacts[adjustment.id]) {
-                    adjustments.removeAll { $0.id == adjustment.id }
+                    withAnimation(reduceMotion ? nil : .default) {
+                        adjustments.removeAll { $0.id == adjustment.id }
+                    }
                 }
             }
             .onDelete { offsets in
@@ -296,6 +299,7 @@ private struct WhatIfMetricsSection: View {
                     }
                 }
             }
+            .animation(nil, value: adjustmentCount)
             .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()
@@ -328,6 +332,7 @@ private struct WhatIfBalanceSection: View {
                     }
                 }
             }
+            .animation(nil, value: scenario)
             .padding(.vertical, Spacing.s)
         }
         .expensesRowBackground()

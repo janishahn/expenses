@@ -32,7 +32,6 @@ import { InlineText, Property, PropertyButton, PropertyList } from "../component
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { Sheet } from "../components/ui/Sheet"
 import { TagChip, TagChips } from "../components/ui/TagChip"
-import { FieldError } from "../components/ui/TextField"
 import { showToast } from "../components/ui/toast-store"
 import { buildSearchParams } from "../lib/searchParams"
 import type { components } from "../app/api-schema"
@@ -376,6 +375,7 @@ function TemplatesPage() {
     queryFn: () => apiFetch<TemplatesResponse>("/api/templates"),
   })
 
+  const [order, setOrder] = useState<number[] | null>(null)
   const reorder = useMutation({
     mutationFn: (templateIds: number[]) =>
       apiFetch<{ status: string }>("/api/templates/reorder", {
@@ -400,7 +400,8 @@ function TemplatesPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
     },
-    onError: (_error, _templateIds, context) => {
+    onError: (failure, _templateIds, context) => {
+      showToast({ message: getApiErrorMessage(failure, t("Unable to reorder templates.")) })
       if (context?.previous) queryClient.setQueryData(["templates"], context.previous)
     },
     onSettled: () => {
@@ -428,7 +429,7 @@ function TemplatesPage() {
     )
   }
 
-  const templates = data.templates
+  const templates = order ? order.flatMap((id) => data.templates.find((template) => template.id === id) ?? []) : data.templates
   const peekTemplate = templates.find((template) => template.id === peekId)
   const closePeek = () => setSearchParams(buildSearchParams(searchParams, { peek: null }), { replace: true })
   const peek = peekTemplate ? (
@@ -442,7 +443,10 @@ function TemplatesPage() {
   ) : null
 
   const main = templates.length ? (
-    <SortableList ids={templates.map((template) => template.id)} onReorder={(ids) => reorder.mutate(ids)} label={t("Templates")}>
+    <SortableList ids={templates.map((template) => template.id)} onReorder={(ids) => {
+      setOrder(ids)
+      reorder.mutate(ids, { onSettled: () => setOrder(null) })
+    }} label={t("Templates")}>
       {templates.map((template) => (
         <SortableRow
           key={template.id}
@@ -498,7 +502,6 @@ function TemplatesPage() {
       peekOpen={peek !== null}
       actions={addButton}
     >
-      {reorder.isError ? <FieldError>{getApiErrorMessage(reorder.error, t("Unable to reorder templates."))}</FieldError> : null}
       <PeekLayout peek={peek} main={main} />
       {adding ? <AddTemplateDialog categories={categories} tagOptions={tagOptions} onClose={() => setAdding(false)} /> : null}
     </Panel>

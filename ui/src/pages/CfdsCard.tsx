@@ -88,18 +88,12 @@ export function CfdsCard({ depotId }: { depotId: number }) {
           )}
         </>
       }
-      menu={
-        cfds.data?.cfds.length ? (
-          <MenuItem onSelect={() => setFee("new")}>{t("Add fee…")}</MenuItem>
-        ) : undefined
-      }
+      menu={<MenuItem disabled={!cfds.data?.cfds.length} onSelect={() => setFee("new")}>{t("Add fee…")}</MenuItem>}
       body="flush"
     >
-      {cfds.isLoading ? (
-        <EmptyState inline>{t("Loading…")}</EmptyState>
-      ) : cfds.isError ? (
+      {cfds.isError ? (
         <EmptyState inline>{t("CFDs are unavailable")}</EmptyState>
-      ) : !shown.length && !(view === "open" && fees.length) ? (
+      ) : !cfds.isLoading && !shown.length && !(view === "open" && fees.length) ? (
         <EmptyState inline>{view === "open" ? t("No open CFDs") : t("No closed CFDs")}</EmptyState>
       ) : (
         <List
@@ -118,6 +112,11 @@ export function CfdsCard({ depotId }: { depotId: number }) {
             </ListHead>
           }
         >
+          {cfds.isLoading ? (
+            <Row {...COLUMNS}>
+              <Cell tone="muted">{t("Loading…")}</Cell>
+            </Row>
+          ) : null}
           {shown.map((cfd) => {
             const percent = resultPercent(cfd)
             return (
@@ -273,6 +272,7 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
   const submit = () => {
     const read = readForm(form, depotId, cfd?.note ?? null)
     setErrors("errors" in read ? read.errors : {})
+    remove.reset()
     if ("body" in read) save.mutate(read.body)
   }
   const deleteCfd = async () => {
@@ -281,7 +281,10 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
       confirmLabel: t("Delete"),
       tone: "danger",
     })
-    if (confirmed) remove.mutate()
+    if (!confirmed) return
+    setErrors({})
+    save.reset()
+    remove.mutate()
   }
   const inCurrency = (label: string) => (currency ? `${label} (${currency})` : label)
   return (
@@ -301,8 +304,8 @@ function CfdDialog({ depotId, cfd, onClose }: { depotId: number; cfd: PortfolioC
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             {t("Cancel")}
           </Button>
-          <Button variant="primary" type="submit" form={formId} disabled={busy}>
-            {save.isPending ? t("Checking…") : t("Save")}
+          <Button variant="primary" type="submit" form={formId} disabled={busy} aria-busy={save.isPending || undefined}>
+            {t("Save")}
           </Button>
         </>
       }

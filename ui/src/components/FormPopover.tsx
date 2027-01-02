@@ -2,7 +2,7 @@ import { t } from "../i18n/messages"
 import { useState, type FormEvent, type ReactElement, type ReactNode } from "react"
 import { Button } from "./ui/Button"
 import { Popover, PopoverActions } from "./ui/Popover"
-import { Field, FieldError, FieldGrid, TextField } from "./ui/TextField"
+import { Field, FieldGrid, TextField } from "./ui/TextField"
 
 export function FormPopover({
   label,
@@ -43,9 +43,9 @@ export function FormPopover({
       <form onSubmit={submit}>
         <FieldGrid narrow>
           {children}
-          {error ? <FieldError>{error}</FieldError> : null}
         </FieldGrid>
         <PopoverActions
+          error={error}
           start={
             extraAction ? (
               <Button

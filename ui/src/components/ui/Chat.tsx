@@ -933,7 +933,7 @@ export const ChatComposer = forwardRef<
     label: string
     placeholder: string
     onScrollToLatest?: () => void
-    images?: { sources: string[]; full: boolean; onAdd: (files: File[]) => void; onRemove: (index: number) => void }
+    images?: { sources: string[]; disabled: boolean; onAdd: (files: File[]) => void; onRemove: (index: number) => void }
   }
 >(function ChatComposer({ draft, onDraftChange, onSend, onStop, busy, disabled, label, placeholder, onScrollToLatest, images }, ref) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -982,7 +982,7 @@ export const ChatComposer = forwardRef<
   }
   const pasteImages = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = Array.from(event.clipboardData.files).filter((file) => IMAGE_TYPES.includes(file.type))
-    if (!images || images.full || disabled || pasted.length === 0) return
+    if (!images || images.disabled || disabled || pasted.length === 0) return
     event.preventDefault()
     images.onAdd(pasted)
   }
@@ -1073,7 +1073,7 @@ export const ChatComposer = forwardRef<
                 event.target.value = ""
               }}
             />
-            <IconButton icon={PlusIcon} label={t("Attach images")} disabled={disabled || images.full} onClick={() => fileRef.current?.click()} />
+            <IconButton icon={PlusIcon} label={t("Attach images")} disabled={disabled || images.disabled} onClick={() => fileRef.current?.click()} />
           </>
         ) : null}
         <ComposerField

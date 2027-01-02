@@ -18,7 +18,7 @@ struct YearSummaryView: View {
 
     var body: some View {
         List {
-            switch summary.flatMap({ $0.year == year ? $0.result : nil }) {
+            switch shown?.result {
             case nil:
                 LoadingStateSection(title: AppLanguage.text("Loading the year"))
             case .failure(let error):
@@ -30,8 +30,11 @@ struct YearSummaryView: View {
                 if let value = data.value {
                     YearValueSection(value: value)
                 }
-                YearByKindSection(summary: data)
-                YearClosedSection(summary: data)
+                Group {
+                    YearByKindSection(summary: data)
+                    YearClosedSection(summary: data)
+                }
+                .disabled(shown?.year != year)
                 YearTaxesSection(summary: data)
                 YearFeesSection(summary: data)
             }
@@ -42,7 +45,7 @@ struct YearSummaryView: View {
             _ = await (year, returns)
         }
         .navigationTitle("Year Summary")
-        .navigationSubtitle(String(year))
+        .navigationSubtitle(String(shown?.year ?? year))
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -85,6 +88,13 @@ struct YearSummaryView: View {
         .failureAlert(AppLanguage.text("Couldn't export the CSV"), message: $failure)
     }
 
+    private var shown: (year: Int, result: Result<PortfolioYearSummary, APIErrorInfo>)? {
+        if let summary, summary.year != year, case .failure = summary.result {
+            return nil
+        }
+        return summary
+    }
+
     private func loadYear() async {
         let year = year
         let result = await model.chart { try await $0.portfolioYearSummary(year: year, token: $1) }
@@ -105,7 +115,6 @@ struct YearSummaryView: View {
     }
 
     private func exportCSV(_ table: YearSummaryTable) async {
-        let year = year
         exporting = table
         defer { exporting = nil }
         switch await model.chart({ try await $0.portfolioYearSummaryCSV(year: year, table: table, token: $1) }) {

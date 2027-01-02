@@ -4,7 +4,7 @@ import { formatAmountTick, formatShortDate } from "../app/format"
 import { netWorthQuery, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
-import { LineChart } from "../components/ui/Charts"
+import { ChartLoading, LineChart } from "../components/ui/Charts"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { dayAxis, thinned } from "./portfolio-ranges"
@@ -16,7 +16,7 @@ const LINES = [
 ] as const
 
 export function NetWorthCard({ onHide }: { onHide: () => void }) {
-  const isDesktop = useIsDesktop()
+  const height = useIsDesktop() ? 180 : 140
   const netWorth = useQuery(netWorthQuery)
   const data = netWorth.data
   if (data && !data.unpriced.length && !data.points.some((point) => point.portfolio_cents !== 0)) return null
@@ -43,7 +43,8 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
         </>
       }
       legend={LINES.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
-      empty={netWorth.isLoading ? t("Loading…") : netWorth.isError ? t("Net worth is unavailable") : undefined}
+      empty={netWorth.isError ? t("Net worth is unavailable") : undefined}
+      loading={netWorth.isLoading ? <ChartLoading height={height} /> : undefined}
       table={() => (
         <ChartTable
           label={t("Net worth")}
@@ -60,7 +61,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
           formatY={formatAmountTick}
           labels={axis.labels}
           ticks={axis.ticks}
-          height={isDesktop ? 180 : 140}
+          height={height}
           focus={focus}
           series={LINES.map((line) => ({ key: line.key, values: points.map((_, index) => value(line.key, index)), color: line.color }))}
           tooltip={(index) => (

@@ -174,21 +174,22 @@ function AddCategoryDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function categoryMergeCounts(counts: Record<string, number>) {
-  const count = (key: string) => counts[key] ?? 0
+function categoryMergeCounts(counts: Record<string, number> | undefined) {
+  const count = (key: string) => counts?.[key] ?? 0
+  const shown = (key: string) => (counts ? count(key) : "–")
   const plans = count("budget_templates")
   const adjustments = count("budget_overrides")
   return (
     <>
-      <Property label={t("Transactions")}>{count("transactions")}</Property>
+      <Property label={t("Transactions")} empty={!counts}>{shown("transactions")}</Property>
       <Property label={t("Recurring rules")} empty={!count("recurring_rules")}>
-        {count("recurring_rules")}
+        {shown("recurring_rules")}
       </Property>
       <Property label={t("Rule actions")} empty={!count("rules_set_category")}>
-        {count("rules_set_category")}
+        {shown("rules_set_category")}
       </Property>
       <Property label={t("Budgets")} empty={!count("budget_templates") && !count("budget_overrides")}>
-        {(plans === 1 ? t("{count} plan", { count: plans }) : t("{count} plans", { count: plans }))}, {(adjustments === 1 ? t("{count} adjustment", { count: adjustments }) : t("{count} adjustments", { count: adjustments }))}
+        {counts ? <>{(plans === 1 ? t("{count} plan", { count: plans }) : t("{count} plans", { count: plans }))}, {(adjustments === 1 ? t("{count} adjustment", { count: adjustments }) : t("{count} adjustments", { count: adjustments }))}</> : "–"}
       </Property>
     </>
   )

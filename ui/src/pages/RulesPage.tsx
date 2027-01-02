@@ -893,7 +893,7 @@ function RulesPage() {
       ) : null}
     </>
   )
-  if (isLoading) {
+  if (isLoading || suggestionsQuery.isLoading) {
     return (
       <Panel title={t("Rules")} actions={actions}>
         <LoadingBody label={t("Loading rules…")} />

@@ -4,6 +4,7 @@ struct BookingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let request: BookingRequest
 
@@ -14,6 +15,7 @@ struct BookingSheet: View {
     @State private var bookings: Result<[PortfolioTransaction], APIErrorInfo>?
     @State private var errors: [BookingField: String] = [:]
     @State private var formError: String?
+    @State private var rejectedSubmits = 0
     @State private var pending = false
     @State private var committed = 0
     @State private var addingDepot = false
@@ -50,18 +52,10 @@ struct BookingSheet: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .disabled(pending)
-                .onChange(of: errors) {
-                    if let first = BookingField.allCases.first(where: { errors[$0] != nil }) {
-                        withAnimation {
-                            proxy.scrollTo(first, anchor: .center)
-                        }
-                    }
-                }
-                .onChange(of: formError) {
-                    if formError != nil {
-                        withAnimation {
-                            proxy.scrollTo(BookingField.form, anchor: .top)
-                        }
+                .onChange(of: rejectedSubmits) {
+                    let first = BookingField.allCases.first { errors[$0] != nil }
+                    withAnimation(reduceMotion ? nil : .default) {
+                        proxy.scrollTo(first ?? .form, anchor: first == nil ? .top : .center)
                     }
                 }
             }
@@ -74,15 +68,12 @@ struct BookingSheet: View {
                         .disabled(pending)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if pending {
-                        ProgressView()
-                            .accessibilityLabel("Saving")
-                    } else {
-                        Button(confirmTitle, role: .confirm) {
-                            Task { await submit() }
-                        }
-                        .disabled(bookingList == nil)
+                    Button(role: .confirm) {
+                        Task { await submit() }
+                    } label: {
+                        BusyLabel(confirmTitle, busy: pending)
                     }
+                    .disabled(pending || bookingList == nil)
                 }
             }
             .sheet(isPresented: $addingDepot) {
@@ -503,6 +494,7 @@ struct BookingSheet: View {
         )
         errors = read.errors
         guard let payload = read.payload else {
+            rejectedSubmits += 1
             return
         }
         focus = nil
@@ -529,6 +521,7 @@ struct BookingSheet: View {
             dismiss()
         case .failure(let error):
             formError = error.message
+            rejectedSubmits += 1
         }
     }
 
@@ -536,6 +529,7 @@ struct BookingSheet: View {
         guard case .edit(let booking) = request.mode else {
             return
         }
+        errors = [:]
         formError = nil
         pending = true
         defer { pending = false }
@@ -545,6 +539,7 @@ struct BookingSheet: View {
             dismiss()
         case .failure(let error):
             formError = error.message
+            rejectedSubmits += 1
         }
     }
 

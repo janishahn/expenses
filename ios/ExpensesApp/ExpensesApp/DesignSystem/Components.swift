@@ -266,6 +266,29 @@ extension View {
     }
 }
 
+struct BusyLabel: View {
+    let title: String
+    let busy: Bool
+
+    init(_ title: String, busy: Bool) {
+        self.title = title
+        self.busy = busy
+    }
+
+    var body: some View {
+        Text(title)
+            .opacity(busy ? 0 : 1)
+            .overlay {
+                if busy {
+                    ProgressView()
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(busy ? AppLanguage.text("In progress") : "")
+    }
+}
+
 struct InfoButton: View {
     let accessibilityLabel: String
     let text: String
@@ -818,9 +841,11 @@ private struct AmountYAxis: ViewModifier {
         content.chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                if !hidden, let cents = value.as(Int.self) {
+                if let cents = value.as(Int.self) {
                     AxisValueLabel {
                         Text(AppFormatters.euros(cents, decimals: false))
+                            .opacity(hidden ? 0 : 1)
+                            .accessibilityHidden(hidden)
                     }
                 }
             }

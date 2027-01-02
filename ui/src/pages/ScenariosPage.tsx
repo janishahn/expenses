@@ -34,7 +34,7 @@ import { MonthPicker } from "../components/ui/PeriodControl"
 import { PopoverActions } from "../components/ui/Popover"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { CardForm, MetricStrip, Sheet, type Metric } from "../components/ui/Sheet"
-import { Field, FieldError, FieldGrid, Select, TextField } from "../components/ui/TextField"
+import { Field, FieldGrid, Select, TextField } from "../components/ui/TextField"
 import { buildSearchParams } from "../lib/searchParams"
 import type { Currency } from "./recurring-rule"
 import { trySetStorageItem } from "../lib/storage"
@@ -301,8 +301,7 @@ function AdjustmentForm({
           </>
         ) : null}
       </FieldGrid>
-      {error ? <FieldError>{error}</FieldError> : null}
-      <PopoverActions>
+      <PopoverActions error={error}>
         <Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button>
         <Button variant="primary" type="submit">{t("Add")}</Button>
       </PopoverActions>
@@ -767,9 +766,9 @@ function ScenariosPage() {
                 />
               )}
             </ChartCard>
-            {impact && result ? <ImpactTable months={months} impact={impact} adjustments={result.adjustments} describe={describe} /> : null}
           </>
         }
+        after={impact && result ? <ImpactTable months={months} impact={impact} adjustments={result.adjustments} describe={describe} /> : null}
       />
     </Panel>
   )

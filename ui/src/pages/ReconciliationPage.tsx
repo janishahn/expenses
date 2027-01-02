@@ -336,12 +336,17 @@ function pastLastPage(data: BankRowsPage, page: number, placeholder: boolean, pe
   return !data.items.length && page > 1 && data.total > 0 && !placeholder && pendingCount === 0
 }
 
+function rowsToReview(view: View, rows: BankRowsPage | undefined, openCount: BankRowsPage | undefined): number | undefined {
+  return (view === "open" && rows ? rows : openCount)?.total
+}
+
 function ReconcileViewRow({
   view,
   account,
   outcome,
   accounts,
   openTotal,
+  loading,
   onUpdate,
 }: {
   view: View
@@ -349,6 +354,7 @@ function ReconcileViewRow({
   outcome: BankRowResolution | null
   accounts: BankAccount[]
   openTotal: number | undefined
+  loading: boolean
   onUpdate: (changes: Record<string, string | null>) => void
 }) {
   const isDesktop = useIsDesktop()
@@ -361,12 +367,12 @@ function ReconcileViewRow({
         label={t("Reconcile view")}
         value={view}
         options={[
-          { value: "open", label: t("To review"), count: openTotal || undefined },
+          { value: "open", label: t("To review"), count: openTotal ?? "–" },
           { value: "resolved", label: t("Resolved") },
         ]}
         onChange={(next) => onUpdate({ view: next === "open" ? null : next, outcome: null, page: null, peek: null })}
       />
-      {accounts.length ? (
+      {accounts.length || loading ? (
         <Menu
           label={t("Account")}
           align="start"
@@ -439,7 +445,7 @@ function reconcileFooter({
   const first = (page - 1) * PAGE_SIZE + 1
   return items.length ? (
     total > items.length || page > 1 ? (
-      <ListFooter>
+      <ListFooter paged>
         {first}–{first + items.length - 1} {t("of")} {total}
         <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => onUpdate({ page: String(page - 1), peek: null })} />
         <IconButton
@@ -501,7 +507,6 @@ function ReconciliationPage() {
   const openCount = useQuery({
     queryKey: ["reconciliation", "rows", "open", openParams],
     queryFn: () => apiFetch<BankRowsPage>(`/api/reconciliation/bank-rows?${openParams}`),
-    enabled: view === "resolved",
   })
   const accountsQuery = useQuery({
     queryKey: ["reconciliation", "accounts"],
@@ -517,21 +522,18 @@ function ReconciliationPage() {
     setSearchParams(next, { replace })
   }
   const accounts = accountsQuery.data?.accounts ?? []
-  const openTotal = view === "open" ? rows.data?.total : openCount.data?.total
+  const openTotal = rowsToReview(view, rows.data, openCount.data)
   const viewRow = (
-    <ReconcileViewRow view={view} account={account} outcome={outcome} accounts={accounts} openTotal={openTotal} onUpdate={update} />
+    <ReconcileViewRow view={view} account={account} outcome={outcome} accounts={accounts} openTotal={openTotal} loading={accountsQuery.isLoading} onUpdate={update} />
+  )
+  const loadingActions = (
+    <>
+      <ImportStatementButton disabled />
+      <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
+    </>
   )
   const loadingPanel = (
-    <Panel
-      title={t("Reconcile")}
-      actions={
-        <>
-          <ImportStatementButton disabled />
-          <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
-        </>
-      }
-      viewRow={viewRow}
-    >
+    <Panel title={t("Reconcile")} actions={loadingActions} viewRow={viewRow}>
       <LoadingBody label={t("Loading bank rows…")} />
     </Panel>
   )
@@ -975,7 +977,7 @@ function ReconciliationPage() {
           <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             <MenuItem
               icon={EyeSlashIcon}
-              disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData}
+              disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData || openCount.isPlaceholderData}
               end={openTotal || undefined}
               onSelect={() => void ignoreRemaining()}
             >{t("Ignore remaining rows…")}</MenuItem>

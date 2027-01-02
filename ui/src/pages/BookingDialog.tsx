@@ -598,10 +598,14 @@ export function BookingDialog({
     const submitted = net.trim() ? net : netText({ ...shown, net: null }, kind, gross)
     const read = readBooking(kind, accountId, date, readSecurity(kind, security, form.isin, instruments), shown, gross, submitted)
     setErrors(read.errors)
+    remove.reset()
     if (read.payload) save.mutate(read.payload)
   }
   const deleteBooking = async () => {
-    if (await confirmDialog({ title: t("Delete this booking?"), description: t("This cannot be undone.") })) remove.mutate()
+    if (!(await confirmDialog({ title: t("Delete this booking?"), description: t("This cannot be undone.") }))) return
+    setErrors({})
+    save.reset()
+    remove.mutate()
   }
 
   const typeField = (

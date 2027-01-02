@@ -50,6 +50,7 @@ export function ChartCard({
   legend,
   legendAction,
   empty,
+  loading,
   children,
 }: {
   title: ReactNode
@@ -63,6 +64,7 @@ export function ChartCard({
   legend?: LegendEntry[]
   legendAction?: ReactNode
   empty?: ReactNode
+  loading?: ReactNode
   children: (focus: ChartFocus) => ReactNode
 }) {
   const titleId = useId()
@@ -100,12 +102,12 @@ export function ChartCard({
         ) : asTable ? (
           <>
             {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scrollable region takes focus so the keyboard can scroll it. */}
-            <div className={s.tableScroll} role="group" aria-labelledby={titleId} tabIndex={0}>{typeof table === "function" ? table() : table}</div>
+            <div className={s.tableScroll} role="group" aria-labelledby={titleId} tabIndex={0}>{loading ?? (typeof table === "function" ? table() : table)}</div>
             {legendAction != null ? <div className={s.legend}>{legendAction}</div> : null}
           </>
         ) : (
           <>
-            <div className={s.chartBody}>{children(focus)}</div>
+            <div className={s.chartBody}>{loading ?? children(focus)}</div>
             {legend?.length || legendAction != null ? (
               <div className={s.legend}>
                 {(legend ?? []).map((entry) => (

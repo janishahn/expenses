@@ -2,12 +2,20 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 const LOADING_DELAY_MS = 250
 
+let visibleLoaders = 0
+
 export function useLoadingDelayElapsed(): boolean {
-  const [elapsed, setElapsed] = useState(false)
+  const [elapsed, setElapsed] = useState(() => visibleLoaders > 0)
   useEffect(() => {
-    const timeout = window.setTimeout(() => setElapsed(true), LOADING_DELAY_MS)
-    return () => window.clearTimeout(timeout)
-  }, [])
+    if (!elapsed) {
+      const timeout = window.setTimeout(() => setElapsed(true), LOADING_DELAY_MS)
+      return () => window.clearTimeout(timeout)
+    }
+    visibleLoaders += 1
+    return () => {
+      visibleLoaders -= 1
+    }
+  }, [elapsed])
   return elapsed
 }
 

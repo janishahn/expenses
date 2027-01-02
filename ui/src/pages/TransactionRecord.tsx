@@ -364,6 +364,39 @@ function ReimbursedProperty({
   )
 }
 
+function AllocatedProperties({
+  record,
+  linkTo,
+  variant,
+}: {
+  record: TransactionRecordState
+  linkTo: LinkTo
+  variant: "peek" | "full"
+}) {
+  const reimbursements = record.reimbursements?.mode === "income" ? record.reimbursements : undefined
+  const allocations = reimbursements?.allocations_out
+  return (
+    <>
+      {variant === "peek" ? (
+        <Property label={t("Allocated to")} empty={!allocations?.length}>
+          {allocations?.length === 0 ? t("Not allocated yet") : allocations?.map((allocation) => (
+            <PropertyLink
+              key={allocation.allocation_id}
+              to={linkTo(allocation.expense_transaction.id)}
+              end={<Amount cents={allocation.amount_cents} kind="expense" />}
+            >
+              {allocation.expense_transaction.title || t("Expense")}
+            </PropertyLink>
+          )) ?? "–"}
+        </Property>
+      ) : null}
+      <Property label={t("Remaining")}>
+        {reimbursements ? <Amount cents={reimbursements.remaining_to_allocate_cents} kind="expense" /> : "–"}
+      </Property>
+    </>
+  )
+}
+
 function OpenReimbursementForm({ record, onDone }: { record: TransactionRecordState; onDone: () => void }) {
   useRedrawOnPrivacyChange()
   const open = useQuery({
@@ -425,7 +458,6 @@ export function TransactionProperties({
     const categoryId = record.categories.some((entry) => entry.id === restored && entry.archived_at === null) ? restored : null
     void record.save("type", { type, category_id: categoryId, ...(type === "expense" ? { is_reimbursement: false } : {}) })
   }
-  const reimbursements = record.reimbursements
   const category = record.category
   const pickable = record.categories.filter((entry) => entry.archived_at === null && entry.type === view.type)
   const hasLocation = view.latitude !== null && view.longitude !== null
@@ -500,26 +532,7 @@ export function TransactionProperties({
         {hasLocation ? `${formatCoordinate(view.latitude ?? 0)}, ${formatCoordinate(view.longitude ?? 0)}` : t("None")}
       </Property>
       {isExpense ? <ReimbursedProperty record={record} linkTo={linkTo} variant={variant} /> : null}
-      {!isExpense && view.is_reimbursement && reimbursements?.mode === "income" ? (
-        <>
-          {variant === "peek" && reimbursements.allocations_out.length ? (
-            <Property label={t("Allocated to")}>
-              {reimbursements.allocations_out.map((allocation) => (
-                <PropertyLink
-                  key={allocation.allocation_id}
-                  to={linkTo(allocation.expense_transaction.id)}
-                  end={<Amount cents={allocation.amount_cents} kind="expense" />}
-                >
-                  {allocation.expense_transaction.title || t("Expense")}
-                </PropertyLink>
-              ))}
-            </Property>
-          ) : null}
-          <Property label={t("Remaining")}>
-            <Amount cents={reimbursements.remaining_to_allocate_cents} kind="expense" />
-          </Property>
-        </>
-      ) : null}
+      {!isExpense && view.is_reimbursement ? <AllocatedProperties record={record} linkTo={linkTo} variant={variant} /> : null}
       {isExpense ? <DurableProperty record={record} /> : null}
       {view.bank_row ? (
         <Property label={t("Bank")}>
@@ -783,7 +796,7 @@ function AllocateButton({ record, result }: { record: TransactionRecordState; re
   )
 }
 
-function AllocationSearch({ record }: { record: TransactionRecordState }) {
+function AllocationSearch({ record, disabled }: { record: TransactionRecordState; disabled: boolean }) {
   const [query, setQuery] = useState("")
   const debounced = useDebouncedValue(query.trim(), 250)
   const search = useQuery({
@@ -792,6 +805,7 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
       apiFetch<ReimbursementExpenseSearchResponse>(
         `/api/reimbursements/${record.id}/expense-search?q=${encodeURIComponent(debounced)}`
       ),
+    enabled: !disabled,
   })
   const results = search.data?.results ?? []
   return (
@@ -802,11 +816,12 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
         aria-label={t("Search expenses")}
         placeholder={t("Search")}
         value={query}
+        disabled={disabled}
         onChange={(event) => setQuery(event.target.value)}
         onClear={() => setQuery("")}
       />
       {search.isError ? <FieldError>{getApiErrorMessage(search.error, t("Unable to search expenses."))}</FieldError> : null}
-      {results.length ? (
+      {disabled ? null : results.length ? (
         <List flat label={t("Expenses")}>
           {results.map((result) => (
             <Row key={result.expense.id} columns="minmax(0, 1fr) auto auto auto" mobileColumns="minmax(0, 1fr) auto">
@@ -829,6 +844,12 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
   )
 }
 
+const LOADING_ROW = (
+  <Row columns="minmax(0, 1fr)">
+    <Cell tone="muted" detail={"\u00a0"} detailOn="mobile">{t("Loading…")}</Cell>
+  </Row>
+)
+
 export function TransactionReimbursements({ record, linkTo }: { record: TransactionRecordState; linkTo: LinkTo }) {
   const navigate = useNavigate()
   const view = record.view
@@ -841,7 +862,16 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
       </PeekSection>
     )
   }
-  if (!reimbursements) return null
+  if (!reimbursements) {
+    if (!record.reimbursementsQuery.isLoading) return null
+    return view.type === "income" ? (
+      <ReimbursementAllocations record={record} reimbursements={undefined} linkTo={linkTo} />
+    ) : (
+      <PeekSection title={t("Reimbursements")}>
+        <List flat label={t("Reimbursements")}>{LOADING_ROW}</List>
+      </PeekSection>
+    )
+  }
   if (reimbursements.mode === "expense") {
     if (!reimbursements.allocations_in.length) return null
     return (
@@ -889,7 +919,7 @@ function ReimbursementAllocations({
   linkTo,
 }: {
   record: TransactionRecordState
-  reimbursements: TransactionReimbursementsIncome
+  reimbursements: TransactionReimbursementsIncome | undefined
   linkTo: LinkTo
 }) {
   const navigate = useNavigate()
@@ -901,12 +931,12 @@ function ReimbursementAllocations({
         title={t("Allocated to")}
         action={
           <Status>
-            <Amount cents={reimbursements.allocated_total_cents} kind="expense" /> {t("of")}{" "}
+            {reimbursements ? <Amount cents={reimbursements.allocated_total_cents} kind="expense" /> : "–"} {t("of")}{" "}
             <Amount cents={view.amount_cents} kind="expense" />
           </Status>
         }
       >
-        {reimbursements.allocations_out.length ? (
+        {reimbursements?.allocations_out.length ? (
           <List flat label={t("Allocations")}>
             {reimbursements.allocations_out.map((allocation) => {
               const target = allocation.expense_transaction
@@ -937,11 +967,13 @@ function ReimbursementAllocations({
               )
             })}
           </List>
-        ) : (
+        ) : reimbursements ? (
           <Status>{t("Not allocated yet")}</Status>
+        ) : (
+          <List flat label={t("Allocations")}>{LOADING_ROW}</List>
         )}
       </PeekSection>
-      <AllocationSearch record={record} />
+      <AllocationSearch record={record} disabled={!reimbursements} />
     </>
   )
 }

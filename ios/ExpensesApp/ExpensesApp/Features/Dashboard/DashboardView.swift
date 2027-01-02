@@ -225,7 +225,6 @@ struct DashboardView: View {
             .navigationDestination(for: Int.self) { id in
                 TransactionDetailView(transactionID: id)
             }
-            .animation(.easeInOut(duration: 0.18), value: model.showsDashboardInitialLoading)
         }
     }
 
@@ -400,11 +399,11 @@ private struct BalanceSection: View {
         Section {
             switch history {
             case nil:
-                ChartMessage(text: AppLanguage.text("Loading…"))
+                message(AppLanguage.text("Loading…"))
             case .failure:
-                ChartMessage(text: AppLanguage.text("Balance history is unavailable."))
+                message(AppLanguage.text("Balance history is unavailable."))
             case .success(let response) where response.months.isEmpty:
-                ChartMessage(text: AppLanguage.text("No balance history yet."))
+                message(AppLanguage.text("No balance history yet."))
             case .success(let response):
                 chart(actual: response.months)
             }
@@ -423,6 +422,13 @@ private struct BalanceSection: View {
             }
         }
         .expensesRowBackground()
+    }
+
+    private let chartHeight: CGFloat = 150
+
+    private func message(_ text: String) -> some View {
+        ChartMessage(text: text, minHeight: chartHeight)
+            .padding(.vertical, Spacing.s)
     }
 
     private func chart(actual: [BalanceHistoryPoint]) -> some View {
@@ -491,7 +497,7 @@ private struct BalanceSection: View {
         }
         .amountYAxis()
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: 150)
+        .frame(height: chartHeight)
         .padding(.vertical, Spacing.s)
     }
 }
@@ -519,7 +525,19 @@ private struct SpendingBandsSection: View {
         Section("Spending by category") {
             switch bands {
             case nil:
-                ChartMessage(text: AppLanguage.text("Loading…"))
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        Text("–")
+                            .font(.subheadline)
+                    }
+                    legend((0...chartCategoryLimit).map { LegendEntry(key: .category($0), name: "–", totalCents: 0) }, inProgress: true)
+                }
+                .padding(.vertical, Spacing.s)
+                .hidden()
+                .overlay {
+                    Text("Loading…")
+                        .foregroundStyle(.secondary)
+                }
             case .failure:
                 ChartMessage(text: AppLanguage.text("Spending is unavailable."))
             case .success(let response) where !response.months.contains(where: { $0.totalCents > 0 }):
@@ -709,7 +727,13 @@ private struct NetWorthSection: View {
             switch netWorth {
             case nil:
                 section {
-                    ChartMessage(text: AppLanguage.text("Loading…"))
+                    VStack(alignment: .leading, spacing: Spacing.m) {
+                        Text("–")
+                            .font(.title3.weight(.semibold))
+                        ChartMessage(text: AppLanguage.text("Loading…"), minHeight: chartHeight)
+                        legend
+                    }
+                    .padding(.vertical, Spacing.s)
                 }
             case .failure:
                 section {
@@ -741,14 +765,20 @@ private struct NetWorthSection: View {
                             }
                         }
                         chart(points, unpriced: !data.unpriced.isEmpty)
-                        ChartLegend {
-                            ForEach(Line.allCases, id: \.self) { line in
-                                ChartLegendItem(title: line.title, color: color(line), mark: .line)
-                            }
-                        }
+                        legend
                     }
                     .padding(.vertical, Spacing.s)
                 }
+            }
+        }
+    }
+
+    private let chartHeight: CGFloat = 150
+
+    private var legend: some View {
+        ChartLegend {
+            ForEach(Line.allCases, id: \.self) { line in
+                ChartLegendItem(title: line.title, color: color(line), mark: .line)
             }
         }
     }
@@ -832,6 +862,6 @@ private struct NetWorthSection: View {
         }
         .amountYAxis()
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: 150)
+        .frame(height: chartHeight)
     }
 }

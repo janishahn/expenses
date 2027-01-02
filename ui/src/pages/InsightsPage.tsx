@@ -266,6 +266,7 @@ function SplitCard({ split, thisMonth, onOpen }: { split: UseQueryResult<Recurri
       meta={t("last 12 months")}
       legend={split.data ? splitLegend : SPLIT_LOADING_LEGEND}
       empty={split.isError ? t("Recurring spending is unavailable") : undefined}
+      loading={split.data ? undefined : <ChartLoading height={150} axis="columns" />}
       table={() => (
         <ChartTable
           label={t("Recurring and other spending by month")}
@@ -281,36 +282,32 @@ function SplitCard({ split, thisMonth, onOpen }: { split: UseQueryResult<Recurri
         />
       )}
     >
-      {(focus) =>
-        split.data ? (
-          <ColumnChart
-            labels={splitLabels}
-            shortLabels={splitShort}
-            formatY={formatAmountTick}
-            focus={focus}
-            partial={splitPartial}
-            series={[
-              { key: "other", values: splitRows.map((row) => row.other_cents), color: "var(--ink-2)" },
-              { key: "recurring", values: splitRows.map((row) => row.recurring_cents), color: "var(--rec)" },
-            ]}
-            onSelect={(index) => onOpen(monthBounds(splitRows[index].month))}
-            tooltip={(index) => {
-              const row = splitRows[index]
-              return (
-                <ChartTooltip
-                  title={index === splitPartial ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(row.month)) }) : MONTH_YEAR.format(monthDate(row.month))}
-                  rows={[
-                    { key: "recurring", label: t("Recurring"), value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
-                    { key: "other", label: t("Other"), value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
-                  ]}
-                />
-              )
-            }}
-          />
-        ) : (
-          <ChartLoading height={150} axis="columns" />
-        )
-      }
+      {(focus) => (
+        <ColumnChart
+          labels={splitLabels}
+          shortLabels={splitShort}
+          formatY={formatAmountTick}
+          focus={focus}
+          partial={splitPartial}
+          series={[
+            { key: "other", values: splitRows.map((row) => row.other_cents), color: "var(--ink-2)" },
+            { key: "recurring", values: splitRows.map((row) => row.recurring_cents), color: "var(--rec)" },
+          ]}
+          onSelect={(index) => onOpen(monthBounds(splitRows[index].month))}
+          tooltip={(index) => {
+            const row = splitRows[index]
+            return (
+              <ChartTooltip
+                title={index === splitPartial ? t("{period} so far", { period: MONTH_YEAR.format(monthDate(row.month)) }) : MONTH_YEAR.format(monthDate(row.month))}
+                rows={[
+                  { key: "recurring", label: t("Recurring"), value: <Amount cents={row.recurring_cents} />, color: "var(--rec)" },
+                  { key: "other", label: t("Other"), value: <Amount cents={row.other_cents} />, color: "var(--ink-2)" },
+                ]}
+              />
+            )
+          }}
+        />
+      )}
     </ChartCard>
   )
 }
@@ -479,6 +476,25 @@ function DailySpendingCard({ calendar, onOpen }: { calendar: UseQueryResult<DayC
       meta={t("last 12 months")}
       lead={{ note: t("Without recurring") }}
       empty={calendar.isError ? t("Daily spending is unavailable") : undefined}
+      loading={
+        calendar.data ? undefined : (
+          <ChartLoading>
+            <ChartWithAside
+              chart={<DayCalendar days={LOADING_DAYS} scale={DAY_LEVELS} />}
+              aside={
+                <WeekdayBars
+                  values={LOADING_WEEKDAYS}
+                  labels={["M", "T", "W", "T", "F", "S", "S"]}
+                  marked={[5, 6]}
+                  heading={t("Average by weekday")}
+                  summary={null}
+                  tooltip={() => null}
+                />
+              }
+            />
+          </ChartLoading>
+        )
+      }
       table={() => (
         calendar.data && days ? (
           <>
@@ -552,23 +568,7 @@ function DailySpendingCard({ calendar, onOpen }: { calendar: UseQueryResult<DayC
               />
             }
           />
-        ) : (
-          <ChartLoading>
-            <ChartWithAside
-              chart={<DayCalendar days={LOADING_DAYS} scale={DAY_LEVELS} />}
-              aside={
-                <WeekdayBars
-                  values={LOADING_WEEKDAYS}
-                  labels={["M", "T", "W", "T", "F", "S", "S"]}
-                  marked={[5, 6]}
-                  heading={t("Average by weekday")}
-                  summary={null}
-                  tooltip={() => null}
-                />
-              }
-            />
-          </ChartLoading>
-        )
+        ) : null
       }
     </ChartCard>
   )
