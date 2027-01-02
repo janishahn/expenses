@@ -13,7 +13,7 @@ struct TransactionDetailView: View {
 
     @State private var kept: Loaded?
     @State private var keptIsStale = false
-    @State private var displaced: Loaded?
+    @State private var reloading = false
     @State private var loadFailed = false
     @State private var saves = FieldSaves<Field, TransactionMutationRequest>()
     @State private var dateSave: Task<Void, Never>?
@@ -59,15 +59,8 @@ struct TransactionDetailView: View {
     }
 
     private var modelDetail: Loaded? {
-        get {
-            model.selectedTransaction.map {
-                Loaded(transaction: $0, reimbursements: model.transactionReimbursements, open: model.openReimbursements)
-            }
-        }
-        nonmutating set {
-            model.selectedTransaction = newValue?.transaction
-            model.transactionReimbursements = newValue?.reimbursements
-            model.openReimbursements = newValue?.open
+        model.selectedTransaction.map {
+            Loaded(transaction: $0, reimbursements: model.transactionReimbursements, open: model.openReimbursements)
         }
     }
 
@@ -133,9 +126,6 @@ struct TransactionDetailView: View {
         }
         .onChange(of: loaded, initial: true) { _, loaded in
             kept = loaded
-        }
-        .onChange(of: model.ledgerRevision) {
-            displaced = nil
         }
         .refreshable {
             let discarded = [Field.title, .amount, .notes].filter { refused[$0] != nil || saves.errors[$0] == Self.keptAfterConflict }
@@ -249,10 +239,6 @@ struct TransactionDetailView: View {
             commitTitle()
             commitAmount()
             commitNotes()
-            if let displaced, model.selectedTransaction?.id == transactionID {
-                modelDetail = displaced
-            }
-            displaced = nil
         }
         .task {
             async let zone = model.loadServerTimeZone()
@@ -260,6 +246,16 @@ struct TransactionDetailView: View {
             zoneUnavailable = await zone == nil
             if model.tagOptions == nil {
                 await model.loadTransactionOptions()
+            }
+        }
+        // Swiping back and letting go loads the page below into the model, and this page doesn't appear again.
+        .task(id: awaitsReload) {
+            guard awaitsReload else {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled, !reloading {
+                await reload()
             }
         }
     }
@@ -680,17 +676,15 @@ struct TransactionDetailView: View {
 
     private func reload(discarding discarded: Set<Field> = []) async {
         loadFailed = false
+        reloading = true
+        defer { reloading = false }
         let returning = awaitsReload
-        if returning {
-            displaced = modelDetail
-        }
         let previous = keptIsStale ? nil : transaction
         if let previous {
             fillDrafts(previous, keeping: Set(refused.keys).union(typing(over: previous).subtracting(discarded)))
         }
         let answered = await model.loadTransactionDetail(id: transactionID)
         if returning, !answered, !Task.isCancelled {
-            displaced = nil
             kept = nil
             loadFailed = true
             return

@@ -417,6 +417,8 @@ export function PortfolioImportDialog({
     preview.mutate(next, { onSuccess: onPreviewed })
   }
   const choose = (chosen: File[]) => {
+    setNewName(null)
+    setTyped({})
     const next: Batch = { files: chosen, choice: { suggested: likelyDepot(bookings.data, depots.data, preferredDepot) } }
     run(next, (previewed) => {
       const decided = atOnceFor(previewed)
