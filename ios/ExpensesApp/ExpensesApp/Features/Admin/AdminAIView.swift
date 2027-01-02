@@ -187,7 +187,6 @@ struct AdminAIView: View {
             stored = result
         }
         if case .success = result {
-            errors = [:]
             Task { await save() }
             catalogs = [:]
             await loadModels()
@@ -212,8 +211,8 @@ struct AdminAIView: View {
             return
         }
         saving = true
-        defer { saving = false }
-        while let feature = edits.values.first(where: { $0.id != typing && errors[$0.id] == nil && !$0.needsModel }) {
+        let savedBefore = savedCount
+        sending: while let feature = edits.values.first(where: { $0.id != typing && errors[$0.id] == nil && !$0.needsModel }) {
             switch await model.chart({ try await $0.saveAdminAISettings([feature], token: $1) }) {
             case .success(let settings):
                 stored = .success(settings)
@@ -221,15 +220,18 @@ struct AdminAIView: View {
                 if edits[feature.id] == feature {
                     edits[feature.id] = nil
                 }
-                await model.refreshStatus()
             case .failure(let error) where error.statusCode == 403:
                 stored = .failure(error)
-                return
+                break sending
             case .failure(let error):
                 if edits[feature.id] == feature {
                     errors[feature.id] = error.message
                 }
             }
+        }
+        saving = false
+        if savedCount != savedBefore {
+            await model.refreshStatus()
         }
     }
 }
