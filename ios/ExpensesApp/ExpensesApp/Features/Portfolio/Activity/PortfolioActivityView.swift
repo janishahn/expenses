@@ -316,10 +316,9 @@ struct PortfolioActivityView: View {
     private func load() async {
         loads += 1
         let load = loads
-        async let depotList: Void = model.loadDepots()
         let result = await model.chart { client, token in
             async let bookings = client.portfolioTransactions(token: token)
-            let depots = try await client.portfolioAccounts(token: token)
+            let depots = try await model.loadDepots().get()
             let corrections = try await withThrowingTaskGroup(of: (Int, [PortfolioSnapshot], [PortfolioDerivedEntry]).self) { group in
                 for (index, depot) in depots.enumerated() {
                     group.addTask {
@@ -341,7 +340,6 @@ struct PortfolioActivityView: View {
                 entries: corrections.flatMap(\.2)
             )
         }
-        await depotList
         guard load == loads else {
             return
         }

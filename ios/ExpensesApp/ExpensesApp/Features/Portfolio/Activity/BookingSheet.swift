@@ -94,9 +94,9 @@ struct BookingSheet: View {
         }
         .interactiveDismissDisabled(hasChanges || pending)
         .task {
-            async let depots: Void = model.loadDepots()
+            async let depots = model.loadDepots()
             await loadBookings()
-            await depots
+            _ = await depots
         }
         .task(id: PriceKey(kind: fields.kind, day: fields.day, isin: priceISIN, depotID: accountID, typed: priceTyped)) {
             await prefillPrice()

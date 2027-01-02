@@ -399,7 +399,7 @@ function DividendsPage() {
         year={year}
         data={breakdown(grouping, year, today, dividends.data.months, allDividends)}
       />
-      {income.data ? <DividendIncome data={income.data} /> : null}
+      {income.data ? <DividendIncome data={income.data} depotId={depotId} /> : null}
       <Payments
         year={year}
         payments={yearDividends}

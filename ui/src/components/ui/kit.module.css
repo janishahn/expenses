@@ -1571,7 +1571,7 @@ button.actHead { cursor: pointer; }
   .dialog[data-state="open"], .viewer[data-state="open"], .scrim[data-state="open"] { animation: fadeIn 180ms var(--ease-out); }
   .dialog[data-state="closed"], .viewer[data-state="closed"], .scrim[data-state="closed"] { animation: fadeOut 120ms var(--ease-out); }
   .navGroup svg, .sw::after, .navTone::before { transition: none; }
-  .sidebar :is(.sideSection, .navLabel), .sidebar .brand > svg:last-child { transform: none; }
+  .sidebar .sideSection, .sidebar :is(.navLabel, .brand > svg:last-child), .sidebar[data-rail] :is(.navLabel, .brand > svg:last-child) { transform: none; }
   .btn:active, .ib:active, .pill:active, .send:active, .fab:active, .pkBack:active { transform: none !important; }
   .calEnter::after, .calTwinkle::after { animation: fadeIn 480ms both; animation-delay: var(--d); }
   .receiptDots span { animation-name: fadeIn; }

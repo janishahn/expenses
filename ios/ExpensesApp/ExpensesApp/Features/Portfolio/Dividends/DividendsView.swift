@@ -117,7 +117,7 @@ struct DividendsView: View {
         async let feesTaxes = model.chart { try await $0.portfolioFeesAndTaxes(depotID: depotID, token: $1) }
         async let income = model.chart { try await $0.portfolioDividendIncome(depotID: depotID, token: $1) }
         async let bookings = model.chart { try await $0.portfolioTransactions(token: $1) }
-        async let depots: Void = model.loadDepots()
+        async let depots = model.loadDepots()
         let results = await (dividends, feesTaxes, income, bookings, depots)
         guard !Task.isCancelled, depotID == model.depotScope else {
             return
