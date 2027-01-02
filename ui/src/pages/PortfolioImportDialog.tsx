@@ -61,7 +61,8 @@ function filesLabel(files: File[]): string {
   return parts.length > 1 ? t("{first} and {last}", { first: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] }) : parts[0]
 }
 
-function failureMessage(previewError: Error | null, commitError: Error | null, undoError: Error | null): string | null {
+function failureMessage(depots: ReturnType<typeof useDepots>, previewError: Error | null, commitError: Error | null, undoError: Error | null): string | null {
+  if (depots.isError && !depots.data) return t("Unable to load depots.")
   if (undoError) return getApiErrorMessage(undoError, t("Unable to undo the import."))
   const failed = previewError ?? commitError
   if (!failed) return null
@@ -335,10 +336,17 @@ function importedMessage(result: PortfolioImportResult): string {
     : t("Imported {imported}", { imported })
 }
 
-function useDroppedFiles(files: File[] | undefined, ready: boolean, choose: (files: File[]) => void) {
+function useDroppedFiles(
+  files: File[] | undefined,
+  depots: ReturnType<typeof useDepots>,
+  bookings: ReturnType<typeof useBookings>,
+  choose: (files: File[]) => void
+): boolean {
+  const ready = depots.data !== undefined && !bookings.isLoading
   useOnce(Boolean(files?.length) && ready, () => {
     if (files) choose(files)
   })
+  return ready
 }
 
 export function PortfolioImportDialog({
@@ -416,8 +424,7 @@ export function PortfolioImportDialog({
       if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
-  const ready = !depots.isLoading && !bookings.isLoading
-  useDroppedFiles(initialFiles, ready, choose)
+  const ready = useDroppedFiles(initialFiles, depots, bookings, choose)
   const chooseOther = () => {
     setBatch(null)
     setNewName(null)
@@ -441,7 +448,7 @@ export function PortfolioImportDialog({
     if (batch && preview.data) store(batch, preview.data, typed, name.trim())
   }
   const nameTaken = newDepot(data) && isApiErrorStatus(commit.error, 409)
-  const failure = nameTaken ? null : failureMessage(preview.error, commit.error, undo.error)
+  const failure = nameTaken ? null : failureMessage(depots, preview.error, commit.error, undo.error)
 
   return (
     <Dialog

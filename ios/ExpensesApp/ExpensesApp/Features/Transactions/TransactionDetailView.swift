@@ -79,6 +79,10 @@ struct TransactionDetailView: View {
         loaded?.transaction
     }
 
+    private var awaitsReload: Bool {
+        kept != nil && model.selectedTransaction?.id != transactionID
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             list
@@ -94,28 +98,31 @@ struct TransactionDetailView: View {
         List {
             if let transaction {
                 let shown = shown(transaction)
-                head(transaction, shown)
-                properties(transaction, shown)
-                Section("Notes") {
-                    TextField("Add notes", text: $notesDraft, axis: .vertical)
-                        .lineLimit(3...)
-                        .focused($focus, equals: .notes)
-                        .fieldError(saves.errors[.notes])
-                        .id(Field.notes)
-                }
-                .expensesRowBackground()
-                reimbursements(transaction)
-                if let coordinate = coordinate(transaction, shown) {
-                    Section("Location") {
-                        Map(initialPosition: .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
-                            Marker(transaction.title, coordinate: coordinate)
-                        }
-                        .frame(height: 180)
-                        .listRowInsets(EdgeInsets())
-                        .id("\(coordinate.latitude),\(coordinate.longitude)")
+                Group {
+                    head(transaction, shown)
+                    properties(transaction, shown)
+                    Section("Notes") {
+                        TextField("Add notes", text: $notesDraft, axis: .vertical)
+                            .lineLimit(3...)
+                            .focused($focus, equals: .notes)
+                            .fieldError(saves.errors[.notes])
+                            .id(Field.notes)
                     }
+                    .expensesRowBackground()
+                    reimbursements(transaction)
+                    if let coordinate = coordinate(transaction, shown) {
+                        Section("Location") {
+                            Map(initialPosition: .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
+                                Marker(transaction.title, coordinate: coordinate)
+                            }
+                            .frame(height: 180)
+                            .listRowInsets(EdgeInsets())
+                            .id("\(coordinate.latitude),\(coordinate.longitude)")
+                        }
+                    }
+                    ReceiptsSection(transaction: transaction)
                 }
-                ReceiptsSection(transaction: transaction)
+                .disabled(awaitsReload)
             } else if loadFailed {
                 UnavailableStateSection(title: AppLanguage.text("Couldn't load transaction"), systemImage: "exclamationmark.triangle") {
                     await reload()
@@ -170,6 +177,7 @@ struct TransactionDetailView: View {
                     } label: {
                         Label("More Actions", systemImage: "ellipsis")
                     }
+                    .disabled(awaitsReload)
                 }
             }
         }
@@ -473,7 +481,7 @@ struct TransactionDetailView: View {
                     }
                 }
                 .expensesRowBackground()
-                AllocationSearchSection(transactionID: transaction.id)
+                AllocationSearchSection(transactionID: transaction.id, ready: !awaitsReload)
             }
         }
     }
@@ -554,7 +562,6 @@ struct TransactionDetailView: View {
                 let dropped = saves.discardSending(error.message)
                 if dropped.contains(.date) {
                     dateSave?.cancel()
-                    dateSave = nil
                 }
                 let kept = dropped.intersection([.title, .amount, .notes])
                 for field in kept {
@@ -583,7 +590,6 @@ struct TransactionDetailView: View {
                 dateSave = Task {
                     try? await Task.sleep(for: .milliseconds(800))
                     if !Task.isCancelled {
-                        dateSave = nil
                         save(.date, nil)
                     }
                 }
@@ -674,12 +680,9 @@ struct TransactionDetailView: View {
 
     private func reload(discarding discarded: Set<Field> = []) async {
         loadFailed = false
-        let returning = kept != nil && model.selectedTransaction?.id != transactionID
-        if let kept, returning {
+        let returning = awaitsReload
+        if returning {
             displaced = modelDetail
-            if !keptIsStale {
-                modelDetail = kept
-            }
         }
         let previous = keptIsStale ? nil : transaction
         if let previous {
@@ -687,15 +690,6 @@ struct TransactionDetailView: View {
         }
         let answered = await model.loadTransactionDetail(id: transactionID)
         if returning, !answered, !Task.isCancelled {
-            commitTitle()
-            commitAmount()
-            commitNotes()
-            if let dateSave {
-                dateSave.cancel()
-                self.dateSave = nil
-                save(.date, nil)
-            }
-            modelDetail = displaced
             displaced = nil
             kept = nil
             loadFailed = true
@@ -1506,6 +1500,7 @@ private struct AllocationSearchSection: View {
     @Environment(AppModel.self) private var model
 
     let transactionID: Int
+    let ready: Bool
 
     @State private var query = ""
     @State private var allocating: ReimbursementExpenseSearchItem?
@@ -1523,7 +1518,10 @@ private struct AllocationSearchSection: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
             }
-            .task(id: query) {
+            .task(id: ready ? query : nil) {
+                guard ready else {
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled {
                     await search()
@@ -1548,7 +1546,7 @@ private struct AllocationSearchSection: View {
                 Text(amountError ?? AppLanguage.text("Up to \(model.amountString(result.allocatedToThisCents + result.suggestedAmountCents))"))
             }
 
-            if let results = model.reimbursementExpenseSearch?.results {
+            if ready, let results = model.reimbursementExpenseSearch?.results {
                 if results.isEmpty {
                     Text("No matching expenses")
                         .foregroundStyle(.secondary)

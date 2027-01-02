@@ -796,7 +796,7 @@ function AllocateButton({ record, result }: { record: TransactionRecordState; re
   )
 }
 
-function AllocationSearch({ record }: { record: TransactionRecordState }) {
+function AllocationSearch({ record, disabled }: { record: TransactionRecordState; disabled: boolean }) {
   const [query, setQuery] = useState("")
   const debounced = useDebouncedValue(query.trim(), 250)
   const search = useQuery({
@@ -805,6 +805,7 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
       apiFetch<ReimbursementExpenseSearchResponse>(
         `/api/reimbursements/${record.id}/expense-search?q=${encodeURIComponent(debounced)}`
       ),
+    enabled: !disabled,
   })
   const results = search.data?.results ?? []
   return (
@@ -815,11 +816,12 @@ function AllocationSearch({ record }: { record: TransactionRecordState }) {
         aria-label={t("Search expenses")}
         placeholder={t("Search")}
         value={query}
+        disabled={disabled}
         onChange={(event) => setQuery(event.target.value)}
         onClear={() => setQuery("")}
       />
       {search.isError ? <FieldError>{getApiErrorMessage(search.error, t("Unable to search expenses."))}</FieldError> : null}
-      {results.length ? (
+      {disabled ? null : results.length ? (
         <List flat label={t("Expenses")}>
           {results.map((result) => (
             <Row key={result.expense.id} columns="minmax(0, 1fr) auto auto auto" mobileColumns="minmax(0, 1fr) auto">
@@ -971,7 +973,7 @@ function ReimbursementAllocations({
           <List flat label={t("Allocations")}>{LOADING_ROW}</List>
         )}
       </PeekSection>
-      <AllocationSearch record={record} />
+      <AllocationSearch record={record} disabled={!reimbursements} />
     </>
   )
 }
