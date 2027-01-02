@@ -1019,6 +1019,7 @@ class BudgetService:
         templates = self._templates_by_precedence(
             BudgetTemplate.frequency == BudgetFrequency.monthly,
             BudgetTemplate.starts_on <= months[-1],
+            BudgetTemplate.ends_on.is_(None) | (BudgetTemplate.ends_on >= months[0]),
         )
         for label, month in zip(labels, months, strict=True):
             effective = self._effective_budgets(
