@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.5] - 2027-01-02
+
+### Added
+- On phones, a round + on the web Dashboard and Transactions pages opens Add transaction, as in the iOS app.
+- On the web, Add transaction suggests up to three earlier titles while you type. Picking one fills the title and category, never the amount. The date chip offers Today, Yesterday and the day before. The API adds `GET /api/transactions/titles`.
+
+### Changed
+- On phones, the web app's Settings open as a grouped list that shows current values, with a page for each section. More shows its pages in two columns, and Sign out is in **Settings → Account**. Reconcile, Budgets, the booking form and the receipt viewer fit small screens better.
+- On the web, closing a create dialog or the booking dialog discards the entry at once, also while you edit a booking.
+- Web pages open sooner, and Insights with an excluded tag stays fast on databases with many refunds. The server sends scripts and styles that were compressed when the image was built, which takes about 1.6 MB more disk space, and refreshes its database statistics at startup and daily at 04:40.
+- Pages on the web and iPhone keep their layout while they load, and buttons keep their width while saving. On iPhone, the old content stays visible while a new depot, period or year loads.
+- In the iPhone app, AI settings save as soon as you change them, without a Save button.
+- The server refuses budgets that end before they start, monthly budgets that don't start on the 1st, yearly budgets that don't start on 1 January, transactions whose `date` and `occurred_at` are on different days, and a recurring rule type that doesn't match its category. Existing transactions with different days stay editable while neither value changes.
+- `uv run run-ios-device` rebuilds only what changed, so small iOS edits install in seconds.
+
+### Fixed
+- Yearly and five-year costs of recurring rules are exact. A €100 yearly rule no longer shows as €99.96 a year. The recurring API adds `yearly_equivalent_cents`, `five_year_equivalent_cents`, `total_yearly_expenses` and `total_five_year_expenses`.
+- A month's spending no longer stays too high after an expense is restored from Trash and its entry is turned back into a reimbursement. **Rebuild monthly totals** in Admin repairs totals that are already wrong.
+- For a future month, the Dashboard and Budgets show the same budget spending.
+- Renaming a tag updates the rules that add it.
+- Applying a budget from a month on no longer leaves later months without a budget when a shorter budget lies inside it.
+- Category names that differ only in the case of a letter such as Ä count as the same name instead of causing a server error later.
+- The Assistant can no longer reimburse more than an expense cost.
+- In the web app installed on an iPhone, the bar above the keyboard no longer covers Cancel and Add transaction.
+- On desktop, the Trash list scrolls, so later rows can be reached.
+- In the iPhone app, text you type while a transaction refreshes is kept. If that field changed elsewhere, the app says so instead of overwriting it.
+
 ## [0.11.4] - 2026-12-30
 
 ### Added
@@ -891,7 +918,8 @@ Initial public source-available release.
 - Optional, disabled-by-default LLM assistance through an OpenAI-compatible endpoint.
 - Docker and bare-metal deployment paths, with a recommended Tailscale tailnet serving model.
 
-[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.4...HEAD
+[Unreleased]: https://github.com/janishahn/expenses/compare/v0.11.5...HEAD
+[0.11.5]: https://github.com/janishahn/expenses/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/janishahn/expenses/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/janishahn/expenses/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/janishahn/expenses/compare/v0.11.1...v0.11.2
