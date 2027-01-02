@@ -80,6 +80,9 @@ struct RootView: View {
             }
         }
         .environment(\.openAppPage, OpenAppPage(open: openPage))
+        .onChange(of: tabRoot(.portfolio)) {
+            paths[.portfolio] = nil
+        }
     }
 
     private var shownTab: AppDestination {
