@@ -1484,7 +1484,6 @@ struct ExpensesAPIClient {
 struct EmptyResponse: Decodable {}
 
 private enum BackendDateParser {
-    private static let day = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
     private static let iso8601Fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -1496,14 +1495,76 @@ private enum BackendDateParser {
     private static let dateOnly = formatter("yyyy-MM-dd")
 
     static func parse(_ value: String) -> Date? {
-        if value.utf8.count == 10, let date = try? day.parse(value), day.format(date) == value {
-            return date
-        }
-        return iso8601Fractional.date(from: value)
+        parseServerFormat(value)
+            ?? iso8601Fractional.date(from: value)
             ?? iso8601.date(from: value)
             ?? fractional.date(from: value)
             ?? seconds.date(from: value)
             ?? dateOnly.date(from: value)
+    }
+
+    private static func parseServerFormat(_ value: String) -> Date? {
+        var value = value
+        return value.withUTF8 { text in
+            func digits(_ range: Range<Int>) -> Int? {
+                var number = 0
+                for index in range {
+                    let digit = Int(text[index]) - 48
+                    guard (0...9).contains(digit) else { return nil }
+                    number = number * 10 + digit
+                }
+                return number
+            }
+            guard text.count >= 10, text[4] == UInt8(ascii: "-"), text[7] == UInt8(ascii: "-"),
+                  let year = digits(0..<4), let month = digits(5..<7), let day = digits(8..<10),
+                  year >= 1600, (1...12).contains(month), day >= 1, day <= daysInMonth(month, year: year) else {
+                return nil
+            }
+            let midnight = daysSince1970(year: year, month: month, day: day) * 86_400
+            if text.count == 10 {
+                return Date(timeIntervalSince1970: Double(midnight))
+            }
+            guard text.count >= 19, text[10] == UInt8(ascii: "T"), text[13] == UInt8(ascii: ":"), text[16] == UInt8(ascii: ":"),
+                  let hour = digits(11..<13), let minute = digits(14..<16), let second = digits(17..<19),
+                  hour < 24, minute < 60, second < 60 else {
+                return nil
+            }
+            var end = 19
+            var milliseconds = 0
+            if end < text.count, text[end] == UInt8(ascii: ".") {
+                guard text.count >= 26, let fraction = digits(20..<26) else { return nil }
+                milliseconds = fraction / 1000
+                end = 26
+            }
+            var offset = 0
+            switch text.count - end {
+            case 0:
+                break
+            case 1 where text[end] == UInt8(ascii: "Z"):
+                break
+            case 6 where text[end + 3] == UInt8(ascii: ":") && (text[end] == UInt8(ascii: "+") || text[end] == UInt8(ascii: "-")):
+                guard let hours = digits(end + 1..<end + 3), let minutes = digits(end + 4..<end + 6), hours < 24, minutes < 60 else { return nil }
+                offset = (hours * 60 + minutes) * (text[end] == UInt8(ascii: "+") ? 60 : -60)
+            default:
+                return nil
+            }
+            let seconds = midnight + hour * 3600 + minute * 60 + second - offset
+            return Date(timeIntervalSince1970: Double(seconds) + Double(milliseconds) / 1000)
+        }
+    }
+
+    private static func daysInMonth(_ month: Int, year: Int) -> Int {
+        switch month {
+        case 2: year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
+    private static func daysSince1970(year: Int, month: Int, day: Int) -> Int {
+        let shifted = month <= 2 ? year - 1 : year
+        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
+        return 365 * shifted + shifted / 4 - shifted / 100 + shifted / 400 + dayOfYear - 719_468
     }
 
     private static func formatter(_ format: String) -> DateFormatter {

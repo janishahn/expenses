@@ -54,8 +54,14 @@ struct RootView: View {
     }
 
     private func start() async {
-        await model.testConnection()
+        guard model.hasSession else {
+            await model.testConnection()
+            await model.loadCurrentSession()
+            return
+        }
+        async let status: Void = model.refreshStatus()
         await model.loadCurrentSession()
+        await status
     }
 
     private var primaryTabs: some View {

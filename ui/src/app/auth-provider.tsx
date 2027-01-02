@@ -47,10 +47,22 @@ function toAuthState(payload: AuthBootstrapStatus, adminElevation: AdminElevatio
 
 const AUTH_QUERY_ROOT = "auth"
 
+declare global {
+  interface Window {
+    __EW_BOOTSTRAP_STATUS__?: Promise<AuthBootstrapStatus | null>
+  }
+}
+
+function takeEarlyBootstrapStatus(): Promise<AuthBootstrapStatus | null> | undefined {
+  const early = window.__EW_BOOTSTRAP_STATUS__
+  delete window.__EW_BOOTSTRAP_STATUS__
+  return early
+}
+
 const bootstrapStatusQuery = queryOptions({
   queryKey: [AUTH_QUERY_ROOT, "bootstrap-status"],
   queryFn: async ({ client, signal }) => {
-    const payload = await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status", { signal })
+    const payload = (await takeEarlyBootstrapStatus()) ?? (await apiFetch<AuthBootstrapStatus>("/api/auth/bootstrap-status", { signal }))
     if (!signal.aborted && typeof payload.uncategorized_count === "number") {
       client.setQueryData(["transactions", "uncategorized", "count"], { total: payload.uncategorized_count })
     }

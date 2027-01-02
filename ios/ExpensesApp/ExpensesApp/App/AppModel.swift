@@ -222,6 +222,7 @@ final class AppModel {
             do {
                 identity = try await apiClient.mobileMe(token: token)
             } catch let error as APIErrorInfo where error.statusCode == 401 {
+                if status == nil { await refreshStatus() }
                 clearStoredSession()
                 clearUserScopedState()
                 throw error

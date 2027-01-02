@@ -12,6 +12,7 @@ import { apiFetch } from "../app/api"
 import { useModules } from "../app/auth"
 import type { components } from "../app/api-schema"
 import { RANGE_LABEL, formatAmountTick, formatComparisonWindow, formatCount, formatPercent } from "../app/format"
+import { netWorthQuery } from "../app/portfolio"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { foldCategories, useCategoryColors } from "../app/category-colors"
 import { TagFilterOptions, type TagMode } from "../components/TagFilterOptions"
@@ -762,6 +763,8 @@ function DashboardPage() {
     queryKey: ["durable-purchases", durableQuery],
     queryFn: () => apiFetch<DurablePurchases>(`/api/durable-purchases?${durableQuery}`),
   })
+  const showsNetWorth = modules.portfolio && !hiddenCards.includes("networth")
+  useQuery({ ...netWorthQuery, enabled: showsNetWorth, notifyOnChangeProps: [] })
 
   const setPeriod = (next: PeriodSelection) => setSearchParams(writePeriodToSearch(searchParams, next))
   const periodControl = <PeriodControl value={period} onChange={setPeriod} loading={dashboard.isPlaceholderData} />
@@ -832,7 +835,7 @@ function DashboardPage() {
     setHiddenCards(next)
     storeHiddenCards(next)
   }
-  const netWorthCard = modules.portfolio && !hiddenCards.includes("networth") ? <NetWorthCard onHide={() => hideCard("networth")} /> : null
+  const netWorthCard = showsNetWorth ? <NetWorthCard onHide={() => hideCard("networth")} /> : null
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   const ledgerUrl: LedgerUrl = (categoryId, range, type) => {
     const params = new URLSearchParams()

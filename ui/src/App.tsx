@@ -178,7 +178,6 @@ function AdminPages() {
 function AdminRoute() {
   const { user, ensureAdminElevation } = useAuth()
   const location = useLocation()
-  const outletContext = useOutletContext<AppShellOutletContext>()
   const access = useQuery({
     queryKey: ["auth", "admin-access", user?.id, location.pathname, location.search, location.hash],
     queryFn: ({ signal }) => ensureAdminElevation(true, signal).catch(() => "required" as const),
@@ -207,7 +206,7 @@ function AdminRoute() {
     )
   }
 
-  return <Outlet context={outletContext} />
+  return <AdminPages />
 }
 
 function ModuleRoute({ module }: { module: "expenses" | "portfolio" }) {
