@@ -107,16 +107,19 @@ class TagService:
             .execution_options(synchronize_session=False)
         )
 
-    def _replace_in_tag_name_lists(self, old_name: str, new_name: str | None) -> int:
-        old_lower = old_name.lower()
+    def _replace_in_tag_name_lists(self, tag: Tag, new_name: str | None) -> int:
+        old_lower = tag.name.lower()
+
+        def refers_to_tag(name: str) -> bool:
+            return name.lower() == old_lower and self._named(name) is tag
 
         def replaced(raw: str) -> list[str] | None:
             names = [str(name).strip() for name in json.loads(raw or "[]")]
-            if old_lower not in {name.lower() for name in names}:
+            if not any(refers_to_tag(name) for name in names):
                 return None
             out: list[str] = []
             for name in names:
-                if name.lower() == old_lower:
+                if refers_to_tag(name):
                     if new_name is None:
                         continue
                     name = new_name
@@ -257,7 +260,7 @@ class TagService:
             raise ValueError("Tag with this name already exists")
 
         if clean_name != tag.name:
-            self._replace_in_tag_name_lists(tag.name, clean_name)
+            self._replace_in_tag_name_lists(tag, clean_name)
             self._touch_tagged_transactions(tag.id)
         tag.name = clean_name
         tag.color = color
@@ -310,7 +313,7 @@ class TagService:
             .where(Rule.user_id == self.user_id, Rule.budget_exclude_tag_id == tag.id)
             .values(budget_exclude_tag_id=None)
         )
-        rules_add_tags_updated = self._replace_in_tag_name_lists(tag.name, None)
+        rules_add_tags_updated = self._replace_in_tag_name_lists(tag, None)
         tag_name = tag.name
         self.session.delete(tag)
         self.session.commit()
@@ -453,9 +456,7 @@ class TagService:
             )
         )
 
-        rules_add_tags_updated = self._replace_in_tag_name_lists(
-            source.name, target.name
-        )
+        rules_add_tags_updated = self._replace_in_tag_name_lists(source, target.name)
 
         if (
             source.auto_attach_start_date is not None

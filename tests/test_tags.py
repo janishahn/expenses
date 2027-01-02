@@ -1,10 +1,11 @@
+import json
 from datetime import date, datetime
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from expenses.db.models import Tag, TransactionType
+from expenses.db.models import Rule, RuleMatchType, Tag, TransactionType
 from expenses.db.session import Base
 from expenses.schemas.categories import CategoryIn
 from expenses.schemas.transactions import TransactionIn
@@ -174,3 +175,31 @@ def test_tags_differing_only_in_case_stay_editable() -> None:
 
         assert updated.is_hidden_from_budget is True
         assert tag_service.get_or_create("öpnv").id == lower.id
+
+
+def test_renaming_a_tag_leaves_rules_for_its_case_twin_alone() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        upper = Tag(user_id=1, name="ÖPNV")
+        lower = Tag(user_id=1, name="öpnv")
+        rules = [
+            Rule(
+                user_id=1,
+                name=name,
+                match_type=RuleMatchType.contains,
+                match_value="train",
+                add_tags_json=json.dumps([name]),
+            )
+            for name in ("ÖPNV", "öpnv")
+        ]
+        session.add_all([upper, lower, *rules])
+        session.commit()
+        tag_service = TagService(session)
+
+        tag_service.update(upper.id, "Metro", is_hidden_from_budget=False)
+        assert [rule.add_tags_json for rule in rules] == [
+            json.dumps(["Metro"]),
+            json.dumps(["öpnv"]),
+        ]
