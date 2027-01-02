@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 enum ExpensesAppStorage {
     static let baseURLKey = "expenses.baseURL"
@@ -185,10 +186,6 @@ final class AppModel {
 
     var activeTags: [TagOption] {
         tagOptions?.filter { $0.archivedAt == nil } ?? []
-    }
-
-    var showsDashboardInitialLoading: Bool {
-        dashboard == nil && dashboardLoadState.showsInitialPlaceholder
     }
 
     var showsDashboardLoadFailed: Bool { dashboard == nil && dashboardLoadState == .failed }
@@ -504,10 +501,6 @@ final class AppModel {
             guard loadID == dashboardLoadID else {
                 return
             }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent)
-            guard loadID == dashboardLoadID else {
-                return
-            }
             dashboard = response
             dashboardLoadState = .loaded
         } catch let error as APIErrorInfo {
@@ -598,10 +591,6 @@ final class AppModel {
             guard loadID == transactionsLoadID else {
                 return
             }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent)
-            guard loadID == transactionsLoadID else {
-                return
-            }
             if nextPage, let transactions {
                 response.items = transactions.items + response.items
             }
@@ -678,7 +667,9 @@ final class AppModel {
             if var uncategorizedTransactions {
                 uncategorizedTransactions.items.removeAll { transactionIDs.contains($0.id) }
                 uncategorizedTransactions.total -= transactionIDs.count
-                self.uncategorizedTransactions = uncategorizedTransactions
+                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default) {
+                    self.uncategorizedTransactions = uncategorizedTransactions
+                }
             }
             await loadUncategorizedTransactions()
             try await reloadPrimaryData()
@@ -2341,13 +2332,6 @@ final class AppModel {
         }
     }
 
-    private func waitForInitialLoadTransitionIfNeeded(hadContent: Bool) async {
-        guard !hadContent else {
-            return
-        }
-        try? await Task.sleep(nanoseconds: 180_000_000)
-    }
-
     private func reloadPrimaryData() async throws {
         guard let token else {
             return
@@ -2537,15 +2521,6 @@ private enum PrimaryLoadState: Equatable {
     case loading
     case loaded
     case failed
-
-    var showsInitialPlaceholder: Bool {
-        switch self {
-        case .idle, .loading:
-            true
-        case .loaded, .failed:
-            false
-        }
-    }
 }
 
 enum DeviceIdentity {

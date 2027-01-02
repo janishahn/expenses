@@ -277,9 +277,9 @@ function OverallPace({
   const lines = burndown.data ? paceLines(burndown.data, elapsed, projected) : null
   const legend: LegendEntry[] = [
     ...(elapsed > 0 ? [{ key: "actual", label: t("Actual"), color: "var(--ink)", mark: "line" as const }] : []),
-    ...(lines?.projection.length ? [{ key: "projected", label: t("Projected"), color: "var(--ink)", mark: "dash" as const }] : []),
+    ...((lines ? lines.projection.length : projected !== null) ? [{ key: "projected", label: t("Projected"), color: "var(--ink)", mark: "dash" as const }] : []),
     { key: "budget", label: t("Budget"), color: "var(--ink-3)", mark: "dash" },
-    ...(lines?.previous.length ? [{ key: "previous", label: t("Previous month"), color: "var(--ink-3)", mark: "line" as const }] : []),
+    ...(compare && (!lines || burndown.isPlaceholderData || lines.previous.length) ? [{ key: "previous", label: t("Previous month"), color: "var(--ink-3)", mark: "line" as const }] : []),
   ]
   return (
     <ChartCard
@@ -1167,9 +1167,20 @@ function BudgetsPage() {
       <MonthPicker value={shownMonth} onChange={setMonth} loading={isPlaceholderData} />
     </ViewRow>
   )
+  const addButton = (
+    <Button variant="primary" icon={PlusIcon} aria-label={t("Add budget")} disabled={!data} onClick={() => setAdding(true)}>
+      {isDesktop ? t("Add budget") : t("Add")}
+    </Button>
+  )
+  const loadingActions = (
+    <>
+      {addButton}
+      <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
+    </>
+  )
   if (isLoading) {
     return (
-      <Panel title={t("Budgets")} viewRow={viewRow}>
+      <Panel title={t("Budgets")} actions={loadingActions} viewRow={viewRow}>
         <LoadingBody label={t("Loading budgets…")} />
       </Panel>
     )
@@ -1310,9 +1321,7 @@ function BudgetsPage() {
       peekOpen={peek !== null}
       actions={
         <>
-          <Button variant="primary" icon={PlusIcon} aria-label={t("Add budget")} onClick={() => setAdding(true)}>
-            {isDesktop ? t("Add budget") : t("Add")}
-          </Button>
+          {addButton}
           <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             <MenuItem
               icon={ClockCounterClockwiseIcon}

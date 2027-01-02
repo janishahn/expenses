@@ -45,7 +45,7 @@ import { Amount, Gain, PercentChange } from "../components/ui/Amount"
 import { Button, IconButton, JumpLink } from "../components/ui/Button"
 import { InstrumentGlyph } from "../components/ui/CategoryGlyph"
 import { ChartCard, ChartTable, ChartTooltip, type ChartFocus, type LegendEntry } from "../components/ui/ChartCard"
-import { CardRow, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
+import { CardRow, ChartLoading, Donut, LineChart, type DonutItem } from "../components/ui/Charts"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -243,13 +243,21 @@ const VALUE_LEGEND: LegendEntry[] = [
 const ABOVE_ENTRY: LegendEntry = { key: "above", label: t("Above invested"), color: "var(--saved)", mark: "area" }
 const BELOW_ENTRY: LegendEntry = { key: "below", label: t("Below invested"), color: "var(--overspent)", mark: "area" }
 
-function valueLegend(values: number[], invested: number[]): LegendEntry[] {
+function valueLegend(plot: Plot | null, loading: boolean): LegendEntry[] {
+  if (!plot?.invested) return loading ? [...VALUE_LEGEND, ABOVE_ENTRY] : []
+  const { values, invested } = plot
   return [
     ...VALUE_LEGEND,
     ...(values.some((value, index) => value > invested[index]) ? [ABOVE_ENTRY] : []),
     ...(values.some((value, index) => value < invested[index]) ? [BELOW_ENTRY] : []),
   ]
 }
+
+function investedText(plot: Plot | null, loading: boolean): ReactNode {
+  if (loading) return <>{t("Invested")} –</>
+  return plot?.invested?.length ? <>{t("Invested")} <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
+}
+
 const BENCHMARK_COLOR = "var(--cat-1)"
 
 function returnPlot(performance: PortfolioPerformance) {
@@ -335,9 +343,8 @@ function returnPointCount(daily: PortfolioPerformance | null): number {
   return daily && (daily.ttwror !== null || daily.benchmark?.points.length) ? daily.points.length : 0
 }
 
-function valueEmptyText(showsReturn: boolean, waiting: boolean, failed: boolean, range: ValueRange): string {
+function valueEmptyText(showsReturn: boolean, failed: boolean, range: ValueRange): string {
   if (showsReturn) return t("No return in this range")
-  if (waiting) return t("Loading…")
   if (failed) return t("Values are unavailable")
   return range === "1d" ? t("No prices today yet") : t("No values in this range")
 }
@@ -351,11 +358,11 @@ function returnLegend(benchmark: string | null): LegendEntry[] {
   ]
 }
 
-function returnLead(daily: PortfolioPerformance, benchmark: string | null, plot: ReturnPlot) {
-  const benchmarkEnd = plot.benchmark.at(-1)
+function returnLead(daily: PortfolioPerformance | null, benchmark: string | null, plot: ReturnPlot | null) {
+  const benchmarkEnd = plot?.benchmark.at(-1)
   return {
-    value: daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
-    detail: benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
+    value: daily === null || daily.ttwror === null ? "–" : signedPercent(daily.ttwror * 100),
+    detail: !plot ? t("Loading…") : benchmark !== null && benchmarkEnd != null ? t("against {change} for {benchmark}, price", { change: signedPercent(benchmarkEnd), benchmark }) : undefined,
   }
 }
 
@@ -368,12 +375,16 @@ function valueChartData(
 ) {
   const intradayPoints = intradayRange ? intraday.data?.points : undefined
   const daily = performance.data && range !== "1d" ? performance.data : null
-  const plot = intradayPoints?.length ? intradayPlot(thinned(intradayPoints)) : daily && !asReturn ? dailyPlot(thinned(daily.points)) : null
+  const plot = intradayPoints?.length
+    ? intradayPlot(thinned(intradayPoints))
+    : daily && !asReturn && !intraday.isLoading
+      ? dailyPlot(thinned(daily.points))
+      : null
   const source = intradayRange === "1d" || intradayPoints?.length ? intraday : performance
-  const waiting = intraday.isLoading || performance.isLoading
   const points = asReturn ? returnPointCount(daily) : (plot?.values.length ?? 0)
-  const empty = points ? undefined : valueEmptyText(asReturn && daily !== null, waiting, source.isError, range)
-  return { daily, plot, points, empty }
+  const loading = !points && (intraday.isLoading || (range !== "1d" && performance.isLoading))
+  const empty = points || loading ? undefined : valueEmptyText(asReturn && daily !== null, source.isError, range)
+  return { daily, plot, points, loading, empty }
 }
 
 const CHART_OPTIONS = (range: ValueRange) =>
@@ -390,6 +401,7 @@ function ValueCard({
   asReturn: wantsReturn,
   onRange,
   onAsReturn,
+  comparison,
   compare,
 }: {
   holdings: PortfolioHoldings
@@ -399,6 +411,7 @@ function ValueCard({
   asReturn: boolean
   onRange: (range: ValueRange) => void
   onAsReturn: (asReturn: boolean) => void
+  comparison: PortfolioInstrument | null
   compare: ReactNode
 }) {
   const isDesktop = useIsDesktop()
@@ -411,15 +424,19 @@ function ValueCard({
     placeholderData: undefined,
   })
 
-  const { daily, plot, points, empty } = valueChartData(range, asReturn, intradayRange, intraday, performance)
+  const { daily, plot, points, loading, empty } = valueChartData(range, asReturn, intradayRange, intraday, performance)
+  const height = isDesktop ? 200 : 160
+  const loadingDaily = loading && !intradayRange
+  const framed = loading || (intradayRange !== null && empty !== undefined)
 
   const pointValue = (index: number) => (plot ? <PointValue plot={plot} index={index} holdings={holdings} /> : null)
   const returns = asReturn && daily ? returnPlot(daily) : null
-  const benchmark = daily?.benchmark ? benchmarkName(daily.benchmark.instrument) : null
-  const legend = asReturn ? returnLegend(benchmark) : plot?.invested ? valueLegend(plot.values, plot.invested) : []
-  const invested = !asReturn && plot?.invested?.length ? <>{t("Invested")} <Amount cents={plot.invested[plot.invested.length - 1]} /></> : null
+  const compared = daily ? daily.benchmark?.instrument : comparison
+  const benchmark = compared ? benchmarkName(compared) : null
+  const legend = asReturn ? returnLegend(benchmark) : valueLegend(plot, loadingDaily)
+  const invested = asReturn ? null : investedText(plot, loadingDaily)
   const lead =
-    returns && daily && points
+    asReturn && (loading || (daily && points))
       ? returnLead(daily, benchmark, returns)
       : invested && !isDesktop
         ? { note: invested }
@@ -441,18 +458,20 @@ function ValueCard({
       controlsBelow
       legend={legend}
       legendAction={asReturn ? compare : undefined}
-      empty={empty}
-      table={() => (returns ? returnTable(returns, benchmark) : plot ? valueTable(plot, pointValue) : null)}
+      empty={intradayRange ? undefined : empty}
+      table={() => (framed ? <ChartLoading height={height} text={empty} /> : returns ? returnTable(returns, benchmark) : plot ? valueTable(plot, pointValue) : null)}
     >
       {(focus) =>
-        returns ? (
-          <ReturnChart plot={returns} name={benchmark} focus={focus} height={isDesktop ? 200 : 160} />
+        framed ? (
+          <ChartLoading height={height} text={empty} />
+        ) : returns ? (
+          <ReturnChart plot={returns} name={benchmark} focus={focus} height={height} />
         ) : plot ? (
           <LineChart
             formatY={formatAmountTick}
             labels={plot.labels}
             ticks={plot.ticks}
-            height={isDesktop ? 200 : 160}
+            height={height}
             focus={focus}
             series={[
               { key: "value", values: plot.values },
@@ -644,7 +663,6 @@ function ClosedList({
   depotId: number | null
 }) {
   const openHolding = useOpenHolding()
-  if (closed === "loading") return <EmptyState inline>{t("Loading…")}</EmptyState>
   if (!closed) return <EmptyState inline>{t("Closed positions are unavailable")}</EmptyState>
   if (!closed.length) return <EmptyState inline>{t("No closed positions")}</EmptyState>
   const columns = depotId === null ? CLOSED_COLUMNS : CLOSED_COLUMNS_ONE_DEPOT
@@ -658,7 +676,12 @@ function ClosedList({
         <Cell align="right">{t("Realized gain")}</Cell>
       </ListHead>
       <List flat label={t("Closed positions")}>
-        {closed.map((position) => (
+        {closed === "loading" ? (
+          <Row {...columns}>
+            <span />
+            <Cell tone="muted">{t("Loading…")}</Cell>
+          </Row>
+        ) : closed.map((position) => (
           <Row
             key={position.instrument.id}
             {...columns}
@@ -914,25 +937,27 @@ function storeDismissedGaps(ids: number[]) {
   trySetStorageItem("localStorage", DISMISSED_GAPS_KEY, JSON.stringify(ids))
 }
 
-function useMissingNote(depots: PortfolioAccount[], depotId: number | null): ReactNode {
+function useMissingNote(depots: PortfolioAccount[], depotId: number | null): { note: ReactNode; isLoading: boolean } {
   const navigate = useNavigate()
   const [dismissed, setDismissed] = useState(readDismissedGaps)
   const ids = depotId !== null ? [depotId] : depots.filter((depot) => depot.kind === "real").map((depot) => depot.id)
-  const missing = missingBookings(useCorrections(ids).entries)
+  const { entries, entriesLoading: isLoading } = useCorrections(ids)
+  const missing = missingBookings(entries)
   const count = missing.filter((entry) => !dismissed.includes(entry.id)).length
-  if (!count) return null
+  if (!count) return { note: null, isLoading }
   const dismiss = () => {
     const next = [...new Set([...dismissed, ...missing.map((entry) => entry.id)])]
     storeDismissedGaps(next)
     setDismissed(next)
   }
-  return (
+  const note = (
     <>
       <Status>{count === 1 ? t("1 missing booking") : t("{count} missing bookings", { count: formatCount(count) })}</Status>
       <Button variant="ghost" size="small" onClick={dismiss}>{t("Dismiss")}</Button>
       <Button variant="ghost" size="small" onClick={() => navigate(`/portfolio/activity${depotId === null ? "" : `?depot=${depotId}`}`)}>{t("Review")}</Button>
     </>
   )
+  return { note, isLoading }
 }
 
 function Pair({ children }: { children: ReactNode }) {
@@ -962,6 +987,46 @@ function WindowFields({ start, end, onChange }: { start: string | null; end: str
   )
 }
 
+function useValueWindow() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rangeParam = searchParams.get("range")
+  const range = VALUE_RANGE_OPTIONS.find((option) => option.value === rangeParam)?.value ?? "1y"
+  const { start, end } = valueWindow(range, searchParams.get("from"), searchParams.get("to"))
+  const setParams = (changes: Record<string, string | null>) => {
+    const params = new URLSearchParams(window.location.search)
+    for (const [key, next] of Object.entries(changes)) {
+      if (next === null) params.delete(key)
+      else params.set(key, next)
+    }
+    setSearchParams(params, { replace: true })
+  }
+  return { searchParams, range, start, end, setParams }
+}
+
+function useOverviewRow(depots: PortfolioAccount[] | undefined, depotId: number | null, onDepot: (id: number | null) => void) {
+  const isDesktop = useIsDesktop()
+  const { range, start, end, setParams } = useValueWindow()
+  const missing = useMissingNote(depots ?? [], depotId)
+  if (!depots) return { viewRow: undefined, rowPending: false }
+  const setWindow = (changes: Record<string, string | null>) => {
+    const current = new URLSearchParams(window.location.search)
+    const shown = valueWindow("custom", current.get("from"), current.get("to"))
+    setParams({ from: shown.start, to: shown.end, ...changes })
+  }
+  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
+  const scope =
+    chooseDepot || range === "custom" ? (
+      <>
+        {chooseDepot ? <DepotScope depots={depots} depotId={depotId} onChange={onDepot} /> : null}
+        {range === "custom" ? <WindowFields start={start} end={end} onChange={setWindow} /> : null}
+      </>
+    ) : null
+  return {
+    viewRow: scope || missing.note ? overviewViewRow(scope, missing.note, isDesktop) : undefined,
+    rowPending: missing.isLoading && (!isDesktop || !scope),
+  }
+}
+
 function PortfolioPage() {
   const hidden = usePrivacy()
   const depots = useDepots()
@@ -971,6 +1036,10 @@ function PortfolioPage() {
   const [adding, setAdding] = useState(false)
   const isDesktop = useIsDesktop()
   const openImport = useOpenImport()
+  const { viewRow, rowPending } = useOverviewRow(depots.data, depotId, setDepotId)
+  const [shownDepot, setShownDepot] = useState<number | null>()
+  const loading = depots.isLoading || holdings.isLoading || bookings.isLoading || (rowPending && shownDepot !== depotId)
+  if (!loading && shownDepot !== depotId) setShownDepot(depotId)
 
   const importButton = isDesktop ? (
     <Button variant="quiet" icon={UploadSimpleIcon} onClick={() => openImport()}>{t("Import")}</Button>
@@ -985,22 +1054,22 @@ function PortfolioPage() {
       onClick={() => setPrivacy(!hidden)}
     />
   )
-  if (depots.isLoading || holdings.isLoading || bookings.isLoading) {
+  const actions = (
+    <>
+      {importButton}
+      {privacyToggle}
+    </>
+  )
+  if (loading) {
     return (
-      <Panel title={t("Portfolio")} actions={privacyToggle}>
+      <Panel title={t("Portfolio")} actions={actions} viewRow={shownDepot === undefined ? undefined : viewRow}>
         <LoadingBody label={t("Loading portfolio…")} />
       </Panel>
     )
   }
   if (!depots.data || holdings.error || !holdings.data || bookings.error || !bookings.data) {
-    const scope =
-      depots.data && depotId !== null ? (
-        <ViewRow>
-          <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
-        </ViewRow>
-      ) : undefined
     return (
-      <Panel title={t("Portfolio")} actions={privacyToggle} viewRow={scope}>
+      <Panel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
         <ErrorBody message={t("Unable to load the portfolio.")} />
       </Panel>
     )
@@ -1030,15 +1099,10 @@ function PortfolioPage() {
   return (
     <Overview
       holdings={holdings.data}
-      depots={depots.data ?? []}
+      depots={depots.data}
       depotId={depotId}
-      onDepot={setDepotId}
-      actions={
-        <>
-          {importButton}
-          {privacyToggle}
-        </>
-      }
+      actions={actions}
+      viewRow={viewRow}
     />
   )
 }
@@ -1063,19 +1127,16 @@ function Overview({
   holdings: data,
   depots,
   depotId,
-  onDepot,
   actions,
+  viewRow,
 }: {
   holdings: PortfolioHoldings
   depots: PortfolioAccount[]
   depotId: number | null
-  onDepot: (id: number | null) => void
   actions: ReactNode
+  viewRow: ReactNode
 }) {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const rangeParam = searchParams.get("range")
-  const range = VALUE_RANGE_OPTIONS.find((option) => option.value === rangeParam)?.value ?? "1y"
-  const { start, end } = valueWindow(range, searchParams.get("from"), searchParams.get("to"))
+  const { searchParams, range, start, end, setParams } = useValueWindow()
   const asReturn = searchParams.get("chart") === "return"
   const [comparing, setComparing] = useState(false)
   const performance = useQuery({
@@ -1083,25 +1144,12 @@ function Overview({
     queryFn: () => apiFetch<PortfolioPerformance>(`/api/portfolio/performance?${query({ start, end, depot_id: depotId })}`),
     placeholderData: undefined,
   })
-  const preferences = usePreferences()
+  const comparison = usePreferences().data?.benchmark ?? null
 
   const setParam = (key: string, next: string | null) => setParams({ [key]: next })
-  const setParams = (changes: Record<string, string | null>) => {
-    const params = new URLSearchParams(window.location.search)
-    for (const [key, next] of Object.entries(changes)) {
-      if (next === null) params.delete(key)
-      else params.set(key, next)
-    }
-    setSearchParams(params, { replace: true })
-  }
   const setRange = (next: ValueRange) => {
     if (next === range) return
     setParams({ range: next, from: next === "custom" ? (start ?? performance.data?.start ?? null) : null, to: null })
-  }
-  const setWindow = (changes: Record<string, string | null>) => {
-    const current = new URLSearchParams(window.location.search)
-    const shown = valueWindow("custom", current.get("from"), current.get("to"))
-    setParams({ from: shown.start, to: shown.end, ...changes })
   }
   const holdingsView: HoldingsView = searchParams.get("holdings") === "closed" ? "closed" : "open"
   const setHoldingsView = (next: HoldingsView) => setParam("holdings", next === "closed" ? next : null)
@@ -1115,20 +1163,10 @@ function Overview({
       performance={performance.data}
       since={since}
       failed={performance.isError}
+      comparison={comparison}
       note={end !== null && performanceUnpriced ? unpricedText(performanceUnpriced) : undefined}
     />
   )
-  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
-  const missingNote = useMissingNote(depots, depotId)
-  const isDesktop = useIsDesktop()
-  const scope =
-    chooseDepot || range === "custom" ? (
-      <>
-        {chooseDepot ? <DepotScope depots={depots} depotId={depotId} onChange={onDepot} /> : null}
-        {range === "custom" ? <WindowFields start={start} end={end} onChange={setWindow} /> : null}
-      </>
-    ) : null
-  const viewRow = scope || missingNote ? overviewViewRow(scope, missingNote, isDesktop) : undefined
   return (
     <Panel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
       <Headline range={range} since={since} holdings={data} performance={performance} note={note} />
@@ -1141,7 +1179,8 @@ function Overview({
           asReturn={asReturn}
           onRange={setRange}
           onAsReturn={(next) => setParam("chart", next ? "return" : null)}
-          compare={<CompareMenu current={preferences.data?.benchmark ?? null} onOther={() => setComparing(true)} />}
+          comparison={comparison}
+          compare={<CompareMenu current={comparison} onOther={() => setComparing(true)} />}
         />
         <AllocationCard holdings={data} depots={depots} depotId={depotId} />
       </Pair>
@@ -1164,7 +1203,7 @@ function Overview({
           <ReturnsCard depotId={depotId} />
         </Pair>
       )}
-      {comparing ? <CompareDialog current={preferences.data?.benchmark ?? null} onClose={() => setComparing(false)} /> : null}
+      {comparing ? <CompareDialog current={comparison} onClose={() => setComparing(false)} /> : null}
     </Panel>
   )
 }

@@ -3,15 +3,11 @@ import SwiftUI
 struct PortfolioOverviewView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.portfolioNavigator) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var holdings: Loaded<Int?, PortfolioHoldings>?
+    @State private var shown: Page?
+    @State private var next: Page?
     @State private var hasBookings: Result<Bool, APIErrorInfo>?
-    @State private var derived: Loaded<Int?, [PortfolioDerivedEntry]>?
-    @State private var performance: Loaded<WindowKey, PortfolioPerformance>?
-    @State private var intraday: Loaded<IntradayKey, PortfolioIntraday>?
-    @State private var returns: Loaded<Int?, PortfolioReturns>?
-    @State private var realized: Loaded<Int?, PortfolioRealizedGains>?
-    @State private var cfds: Loaded<Int, PortfolioCfds>?
     @State private var tagTargets: Result<[PortfolioTagTarget], APIErrorInfo>?
     @State private var tagSettings: Result<[PortfolioInstrumentSettings], APIErrorInfo>?
     @State private var tagAllocation: Loaded<Int, PortfolioTagAllocation>?
@@ -37,16 +33,28 @@ struct PortfolioOverviewView: View {
     private struct WindowKey: Equatable {
         let start: Date?
         let end: Date?
-        let scope: Int?
     }
 
-    private struct IntradayKey: Equatable {
-        let range: IntradayRange
+    private struct Page {
         let scope: Int?
+        var holdings: Result<PortfolioHoldings, APIErrorInfo>?
+        var derived: Result<[PortfolioDerivedEntry], APIErrorInfo>?
+        var performance: Loaded<WindowKey, PortfolioPerformance>?
+        var intraday: Loaded<IntradayRange, PortfolioIntraday>?
+        var returns: Result<PortfolioReturns, APIErrorInfo>?
+        var realized: Result<PortfolioRealizedGains, APIErrorInfo>?
+        var cfds: Result<PortfolioCfds, APIErrorInfo>?
     }
 
     private var scope: Int? {
         model.depotScope
+    }
+
+    private var shownScope: Int? {
+        if let shown {
+            return shown.scope
+        }
+        return scope
     }
 
     private var revision: Int {
@@ -55,14 +63,11 @@ struct PortfolioOverviewView: View {
 
     private var windowKey: WindowKey {
         let window = range.window()
-        return WindowKey(start: window.start, end: window.end, scope: scope)
+        return WindowKey(start: window.start, end: window.end)
     }
 
-    private var intradayKey: IntradayKey? {
-        guard chartView == .value || range.range == .oneDay, let intraday = range.range.intraday else {
-            return nil
-        }
-        return IntradayKey(range: intraday, scope: scope)
+    private var intradayRange: IntradayRange? {
+        chartView == .value || range.range == .oneDay ? range.range.intraday : nil
     }
 
     private var investCents: Int {
@@ -94,13 +99,13 @@ struct PortfolioOverviewView: View {
             }
         }
         .sheet(item: $editingCfd) { mode in
-            if let paperDepotID {
+            if let paperDepotID = paperDepotID(shownScope) {
                 CfdSheet(depotID: paperDepotID, mode: mode)
             }
         }
         .sheet(item: $cfdFee) { mode in
-            if let paperDepotID {
-                CfdFeeSheet(depotID: paperDepotID, cfds: (try? cfds?.result.get().cfds) ?? [], fee: {
+            if let paperDepotID = paperDepotID(shownScope) {
+                CfdFeeSheet(depotID: paperDepotID, cfds: (try? shown?.cfds?.get().cfds) ?? [], fee: {
                     if case .view(let fee) = mode {
                         return fee
                     }
@@ -116,16 +121,16 @@ struct PortfolioOverviewView: View {
         .task(id: "\(String(describing: scope))-\(revision)") {
             await loadBase()
         }
-        .task(id: "\(String(describing: windowKey))-\(revision)") {
+        .task(id: "\(String(describing: scope))-\(String(describing: windowKey))-\(revision)") {
             await loadPerformance()
         }
-        .task(id: "\(String(describing: intradayKey))-\(revision)") {
+        .task(id: "\(String(describing: scope))-\(String(describing: intradayRange))-\(revision)") {
             await loadIntraday()
         }
         .task(id: "\(String(describing: scope))-\(holdingsView)-\(revision)") {
             await loadRealized()
         }
-        .task(id: "\(String(describing: paperDepotID))-\(revision)") {
+        .task(id: "\(String(describing: paperDepotID(scope)))-\(revision)") {
             await loadCfds()
         }
         .task(id: "\(String(describing: scope))-\(investCents)-\(revision)") {
@@ -178,14 +183,14 @@ struct PortfolioOverviewView: View {
     }
 
     private var state: ScreenState {
-        guard let depots = model.portfolio.depots, let holdings = holdings?.key == scope ? holdings?.result : nil, let hasBookings else {
+        guard let depots = model.portfolio.depots, let holdings = shown?.holdings, let hasBookings else {
             return .loading
         }
         switch (depots, holdings, hasBookings) {
         case (.failure(let error), _, _), (_, .failure(let error), _), (_, _, .failure(let error)):
             return .failed(error)
         case (.success, .success(let data), .success(let booked)):
-            if scope == nil && !booked && data.holdings.isEmpty && data.unpriced.isEmpty {
+            if shownScope == nil && !booked && data.holdings.isEmpty && data.unpriced.isEmpty {
                 return .empty
             }
             return .loaded(data)
@@ -194,7 +199,9 @@ struct PortfolioOverviewView: View {
 
     @ViewBuilder
     private func loaded(_ data: PortfolioHoldings, proxy: ScrollViewProxy) -> some View {
-        let performance = performanceResult
+        let scope = shownScope
+        let performance = shown?.performance?.key == windowKey ? shown?.performance?.result : nil
+        let intraday = shown?.intraday?.key == intradayRange ? shown?.intraday?.result : nil
         OverviewSummarySection(holdings: data, range: range, performance: performance) {
             let wasClosed = holdingsView == .closed
             holdingsView = .open
@@ -202,7 +209,7 @@ struct PortfolioOverviewView: View {
                 if wasClosed {
                     try? await Task.sleep(for: .milliseconds(150))
                 }
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     proxy.scrollTo(OverviewUnpricedSection.anchor, anchor: .top)
                 }
             }
@@ -217,8 +224,9 @@ struct PortfolioOverviewView: View {
             range: $range,
             chartView: $chartView,
             performance: performance,
-            intraday: intradayKey.flatMap { key in intraday?.key == key ? intraday?.result : nil },
-            loadingIntraday: intradayKey != nil && intraday?.key != intradayKey,
+            latest: try? shown?.performance?.result.get(),
+            intraday: intraday,
+            loadingIntraday: intradayRange != nil && intraday == nil,
             compareWith: { isin in
                 Task {
                     switch await model.savePreferences(PortfolioPreferencesUpdate(benchmarkISIN: .set(isin))) {
@@ -238,17 +246,18 @@ struct PortfolioOverviewView: View {
             range: range.range,
             rangeGains: (try? performance?.get()).map { Dictionary($0.holdingGains.map { ($0.instrumentID, $0.gainCents) }, uniquingKeysWith: +) },
             view: $holdingsView,
-            closed: realized?.key == scope ? realized?.result.map { closedPositions($0.sales, holdings: data) } : nil
+            closed: shown?.realized?.map { closedPositions($0.sales, holdings: data) }
         )
         if !data.unpriced.isEmpty && holdingsView == .open {
             OverviewUnpricedSection(unpriced: data.unpriced, scope: scope)
         }
-        if let paperDepotID {
+        if paperDepotID(scope) != nil {
             OverviewCfdsSection(
-                cfds: cfds?.key == paperDepotID ? cfds?.result : nil,
+                cfds: shown?.cfds,
                 edit: { editingCfd = $0 },
                 openFee: { cfdFee = $0 }
             )
+            .disabled(scope != self.scope)
         }
         if scope == nil, !tags.isEmpty, let allocation = tagAllocation {
             OverviewTagsSection(
@@ -262,9 +271,9 @@ struct PortfolioOverviewView: View {
             )
         }
         if range.range != .oneDay {
-            OverviewPeriodSection(performance: performance, range: range)
+            OverviewPeriodSection(performance: performance, latest: try? shown?.performance?.result.get(), range: range)
         }
-        OverviewReturnsSection(returns: returns?.key == scope ? returns?.result : nil)
+        OverviewReturnsSection(returns: shown?.returns)
     }
 
     @ToolbarContentBuilder
@@ -288,7 +297,7 @@ struct PortfolioOverviewView: View {
             }
             if !isEmpty {
                 Button("Import", systemImage: "square.and.arrow.down") {
-                    navigator.importStatements(depotID: scope)
+                    navigator.importStatements(depotID: shownScope)
                 }
                 Menu {
                     HideAmountsButton()
@@ -311,22 +320,15 @@ struct PortfolioOverviewView: View {
     }
 
     private var subtitle: String {
-        guard showsScope else {
-            return ""
-        }
-        return scope.map { model.depotList.depotName($0) } ?? AppLanguage.text("All depots")
+        shownScope.map { model.depotList.depotName($0) } ?? AppLanguage.text("All depots")
     }
 
-    private var paperDepotID: Int? {
+    private func paperDepotID(_ scope: Int?) -> Int? {
         model.depotList.first { $0.id == scope && $0.isPaper }?.id
     }
 
-    private var performanceResult: Result<PortfolioPerformance, APIErrorInfo>? {
-        performance?.key == windowKey ? performance?.result : nil
-    }
-
     private var missing: [PortfolioDerivedEntry] {
-        guard derived?.key == scope, case .success(let entries) = derived?.result else {
+        guard case .success(let entries) = shown?.derived else {
             return []
         }
         return missingBookings(entries)
@@ -364,29 +366,42 @@ struct PortfolioOverviewView: View {
 
     private func loadBase() async {
         async let holdings: Void = loadHoldings()
-        async let derived: Void = loadDerived()
         async let returns: Void = loadReturns()
-        _ = await (holdings, derived, returns)
+        _ = await (holdings, returns)
+    }
+
+    private func store(_ scope: Int?, _ change: (inout Page) -> Void) {
+        if var page = shown, page.scope == scope {
+            change(&page)
+            shown = page
+            return
+        }
+        var page = Page(scope: scope)
+        if let next, next.scope == scope {
+            page = next
+        }
+        change(&page)
+        next = page
     }
 
     private func loadHoldings() async {
         let scope = scope
         async let depots: Void = model.loadDepots()
         async let holdings = model.chart { try await $0.portfolioHoldings(depotID: scope, token: $1) }
+        async let derived = model.chart { try await $0.portfolioDerivedEntries(depotID: scope, token: $1) }
         async let bookings = model.chart { try await $0.portfolioTransactions(limit: 1, token: $1) }
-        let results = await (depots, holdings, bookings)
+        let results = await (depots, holdings, derived, bookings)
         guard !Task.isCancelled, scope == self.scope else {
             return
         }
-        self.holdings = Loaded(key: scope, result: results.1)
-        hasBookings = results.2.map { !$0.isEmpty }
-    }
-
-    private func loadDerived() async {
-        let scope = scope
-        let result = await model.chart { try await $0.portfolioDerivedEntries(depotID: scope, token: $1) }
-        if !Task.isCancelled, scope == self.scope {
-            derived = Loaded(key: scope, result: result)
+        hasBookings = results.3.map { !$0.isEmpty }
+        store(scope) {
+            $0.holdings = results.1
+            $0.derived = results.2
+        }
+        if let next, next.scope == scope {
+            shown = next
+            self.next = nil
         }
     }
 
@@ -394,25 +409,27 @@ struct PortfolioOverviewView: View {
         let scope = scope
         let result = await model.chart { try await $0.portfolioReturns(depotID: scope, token: $1) }
         if !Task.isCancelled, scope == self.scope {
-            returns = Loaded(key: scope, result: result)
+            store(scope) { $0.returns = result }
         }
     }
 
     private func loadPerformance() async {
+        let scope = scope
         let key = windowKey
-        let result = await model.chart { try await $0.portfolioPerformance(start: key.start, end: key.end, depotID: key.scope, token: $1) }
-        if !Task.isCancelled, key == windowKey {
-            performance = Loaded(key: key, result: result)
+        let result = await model.chart { try await $0.portfolioPerformance(start: key.start, end: key.end, depotID: scope, token: $1) }
+        if !Task.isCancelled, scope == self.scope, key == windowKey {
+            store(scope) { $0.performance = Loaded(key: key, result: result) }
         }
     }
 
     private func loadIntraday() async {
-        guard let key = intradayKey else {
+        guard let range = intradayRange else {
             return
         }
-        let result = await model.chart { try await $0.portfolioIntraday(range: key.range, depotID: key.scope, token: $1) }
-        if !Task.isCancelled, key == intradayKey {
-            intraday = Loaded(key: key, result: result)
+        let scope = scope
+        let result = await model.chart { try await $0.portfolioIntraday(range: range, depotID: scope, token: $1) }
+        if !Task.isCancelled, scope == self.scope, range == intradayRange {
+            store(scope) { $0.intraday = Loaded(key: range, result: result) }
         }
     }
 
@@ -423,17 +440,17 @@ struct PortfolioOverviewView: View {
         let scope = scope
         let result = await model.chart { try await $0.portfolioRealizedGains(depotID: scope, token: $1) }
         if !Task.isCancelled, scope == self.scope {
-            realized = Loaded(key: scope, result: result)
+            store(scope) { $0.realized = result }
         }
     }
 
     private func loadCfds() async {
-        guard let depotID = paperDepotID else {
+        guard let depotID = paperDepotID(scope) else {
             return
         }
         let result = await model.chart { try await $0.portfolioCfds(depotID: depotID, token: $1) }
-        if !Task.isCancelled, depotID == paperDepotID {
-            cfds = Loaded(key: depotID, result: result)
+        if !Task.isCancelled, depotID == scope {
+            store(depotID) { $0.cfds = result }
         }
     }
 

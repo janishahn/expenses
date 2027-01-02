@@ -12,6 +12,7 @@ struct AdminLogsView: View {
     @State private var query = Query()
     @State private var search = ""
     @State private var logs: Result<AdminLogsResponse, APIErrorInfo>?
+    @State private var loadedQuery: Query?
     @State private var loadingOlder = false
     @State private var olderError: String?
 
@@ -52,7 +53,7 @@ struct AdminLogsView: View {
                                 }
                             }
                         }
-                        .disabled(loadingOlder)
+                        .disabled(loadingOlder || loadedQuery != query)
                     }
                     if let olderError {
                         FieldError(olderError)
@@ -62,7 +63,7 @@ struct AdminLogsView: View {
             }
         }
         .navigationTitle("Logs")
-        .navigationSubtitle(query.filter.label)
+        .navigationSubtitle((loadedQuery ?? query).filter.label)
         .expensesScreenStyle()
         .searchable(text: $search, prompt: AppLanguage.text("Request ID, event, text"))
         .onSubmit(of: .search) {
@@ -86,8 +87,10 @@ struct AdminLogsView: View {
                 }
             }
         }
-        .task(id: query) {
+        .onChange(of: query.search) {
             logs = nil
+        }
+        .task(id: query) {
             await load()
         }
         .refreshable {
@@ -125,11 +128,12 @@ struct AdminLogsView: View {
     private func load() async {
         let query = query
         let result = await model.chart { try await $0.adminLogs(filter: query.filter, search: query.search, cursor: nil, token: $1) }
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, query == self.query else {
             return
         }
         olderError = nil
         logs = result
+        loadedQuery = query
     }
 
     private func loadOlder(_ cursor: String) async {

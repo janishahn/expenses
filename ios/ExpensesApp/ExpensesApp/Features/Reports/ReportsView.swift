@@ -89,36 +89,6 @@ struct ReportsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                if let file {
-                    Section {
-                        HStack {
-                            Button {
-                                previewURL = file.url
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                        Text(file.name)
-                                            .lineLimit(1)
-                                        Text("Generated \(AppFormatters.time(file.at))")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "doc.richtext")
-                                }
-                            }
-                            .tint(.primary)
-                            Spacer(minLength: 8)
-                            ShareLink(item: file.url) {
-                                Label("Share Report", systemImage: "square.and.arrow.up")
-                                    .labelStyle(.iconOnly)
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    .expensesRowBackground()
-                }
-
                 Section {
                     DatePicker("From", selection: $start, displayedComponents: .date)
                     DatePicker("Until", selection: $end, displayedComponents: .date)
@@ -161,6 +131,36 @@ struct ReportsView: View {
                         .id("notes")
                 }
                 .expensesRowBackground()
+
+                if let file {
+                    Section {
+                        HStack {
+                            Button {
+                                previewURL = file.url
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                                        Text(file.name)
+                                            .lineLimit(1)
+                                        Text("Generated \(AppFormatters.time(file.at))")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "doc.richtext")
+                                }
+                            }
+                            .tint(.primary)
+                            Spacer(minLength: 8)
+                            ShareLink(item: file.url) {
+                                Label("Share Report", systemImage: "square.and.arrow.up")
+                                    .labelStyle(.iconOnly)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                    .expensesRowBackground()
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: notes) {
@@ -178,8 +178,10 @@ struct ReportsView: View {
                         notesFocused = false
                     }
                 } else {
-                    Button(generating ? AppLanguage.text("Generating…") : AppLanguage.text("Generate")) {
+                    Button {
                         Task { await generate() }
+                    } label: {
+                        BusyLabel(AppLanguage.text("Generate"), busy: generating)
                     }
                     .disabled(generating)
                 }

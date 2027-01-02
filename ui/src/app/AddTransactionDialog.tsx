@@ -339,8 +339,7 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
         />
       }
       templates={
-        titlePills ||
-        (templates.length ? (
+        templates.length ? (
           <TemplatePills
             templates={templates}
             onApply={applyTemplate}
@@ -349,10 +348,9 @@ function AddTransactionDialog({ open, onClose }: { open: boolean; onClose: () =>
               navigate("/templates")
             }}
           />
-        ) : (
-          titlePills
-        ))
+        ) : undefined
       }
+      suggestions={titlePills}
       submitLabel={t("Add transaction")}
       onSubmit={() => void submit()}
       pending={pending}

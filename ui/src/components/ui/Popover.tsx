@@ -77,11 +77,11 @@ export function PopoverChoices({ children }: { children: ReactNode }) {
   return <div className={s.popoverChoices}>{children}</div>
 }
 
-export function PopoverActions({ start, children }: { start?: ReactNode; children: ReactNode }) {
+export function PopoverActions({ start, error, children }: { start?: ReactNode; error?: string | null; children: ReactNode }) {
   return (
     <div className={s.popoverActions}>
       {start}
-      <span className={s.sp} />
+      <div className={s.dgErrors}>{error ? <span role="alert" className={s.errText}>{error}</span> : null}</div>
       {children}
     </div>
   )

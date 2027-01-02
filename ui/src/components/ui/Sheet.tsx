@@ -65,11 +65,10 @@ export function CardForm({ onSubmit, children }: { onSubmit: () => void; childre
   )
 }
 
-export function FormCard({ top, main, side, wide }: { top?: ReactNode; main: ReactNode; side?: ReactNode; wide?: ReactNode }) {
+export function FormCard({ main, side, wide }: { main: ReactNode; side?: ReactNode; wide?: ReactNode }) {
   return (
     <section className={clsx(s.card, s.formCard)}>
       <div className={s.formCols}>
-        {top != null ? <div className={s.formTop}>{top}</div> : null}
         <div className={s.formMain}>{main}</div>
         {side != null ? <div className={s.formSide}>{side}</div> : null}
         {wide != null ? <div className={s.formWide}>{wide}</div> : null}

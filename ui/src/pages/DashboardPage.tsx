@@ -47,6 +47,7 @@ type DurablePurchases = components["schemas"]["DurablePurchasesResponseOut"]
 type CardKey = "balance" | "spending" | "share" | "networth"
 
 const DEFAULT_PERIOD: PeriodSelection = { slug: "this_month" }
+const FORECAST_MONTHS = 6
 const HIDDEN_CARDS_KEY = "ew.dashboard.hidden"
 const SHORT_MONTH = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", timeZone: "UTC" })
 const MONTH_YEAR = new Intl.DateTimeFormat(formatLocale("en-US"), { month: "short", year: "numeric", timeZone: "UTC" })
@@ -190,21 +191,25 @@ function BalanceCard({
   const actual = history.data?.months ?? []
   const projected = forecast.data?.months ?? []
   const todayIndex = actual.length - 1
+  const lastMonth = forecast.isLoading && actual.length ? monthDate(actual[todayIndex].month) : null
+  const projectedMonths = lastMonth
+    ? Array.from({ length: FORECAST_MONTHS }, (_, index) => new Date(Date.UTC(lastMonth.getUTCFullYear(), lastMonth.getUTCMonth() + index + 1, 1)))
+    : projected.map((point) => monthDate(point.month))
   const balanceLabels = [
     ...actual.map((point, index) => (index === todayIndex ? t("Today") : SHORT_MONTH.format(monthDate(point.month)))),
-    ...projected.map((point) => SHORT_MONTH.format(monthDate(point.month))),
+    ...projectedMonths.map((month) => SHORT_MONTH.format(month)),
   ]
-  const actualValues = [...actual.map((point) => point.balance_cents), ...projected.map(() => null)]
+  const actualValues = [...actual.map((point) => point.balance_cents), ...projectedMonths.map(() => null)]
   const bridge = actual[todayIndex]?.balance_cents ?? null
-  const likelyValues = [...actual.map((_, index) => (index === todayIndex ? bridge : null)), ...projected.map((point) => point.end_balance_cents)]
+  const likelyValues = [...actual.map((_, index) => (index === todayIndex ? bridge : null)), ...projectedMonths.map((_, index) => projected[index]?.end_balance_cents ?? null)]
   const rangeAvailable = projected.length > 0 && projected.every((point) => point.end_balance_p10_cents != null && point.end_balance_p90_cents != null)
   const rangeLo = [...actual.map((_, index) => (index === todayIndex ? bridge : null)), ...projected.map((point) => point.end_balance_p10_cents ?? null)]
   const rangeHi = [...actual.map((_, index) => (index === todayIndex ? bridge : null)), ...projected.map((point) => point.end_balance_p90_cents ?? null)]
   const finalForecast = projected[projected.length - 1]
   const balanceLegend: LegendEntry[] = [
     { key: "actual", label: t("Actual"), color: "var(--ink)", mark: "line" },
-    ...(projected.length ? [{ key: "likely", label: t("Likely"), color: "var(--ink-3)", mark: "dash" as const }] : []),
-    ...(rangeAvailable && showRange ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
+    ...(projectedMonths.length || forecast.isLoading ? [{ key: "likely", label: t("Likely"), color: "var(--ink-3)", mark: "dash" as const }] : []),
+    ...((rangeAvailable || forecast.isLoading) && showRange ? [{ key: "range", label: RANGE_LABEL, color: "var(--band)", mark: "area" as const }] : []),
   ]
   const balanceTip = (index: number) => {
     const projectedPoint = index > todayIndex ? projected[index - actual.length] : undefined
@@ -225,7 +230,9 @@ function BalanceCard({
                     ]
                   : []),
               ]
-            : [{ key: "actual", label: t("Balance"), value: <Amount cents={actual[index].balance_cents} /> }]
+            : index > todayIndex
+              ? [{ key: "likely", label: t("Likely"), value: "–" }]
+              : [{ key: "actual", label: t("Balance"), value: <Amount cents={actual[index].balance_cents} /> }]
         }
       />
     )
@@ -287,12 +294,12 @@ function BalanceCard({
             labels={balanceLabels}
             height={isDesktop ? 180 : 120}
             xEvery={isDesktop ? 1 : 3}
-            mark={projected.length ? todayIndex : undefined}
+            mark={projectedMonths.length ? todayIndex : undefined}
             idle={todayIndex}
             focus={focus}
             series={[
               { key: "actual", values: actualValues },
-              ...(projected.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
+              ...(projectedMonths.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
             ]}
             bands={rangeAvailable && showRange ? [{ key: "range", lo: rangeLo, hi: rangeHi }] : []}
             tooltip={balanceTip}
@@ -671,6 +678,41 @@ function DurableCard({
   )
 }
 
+function DashboardFilter({
+  tags,
+  failed,
+  mode,
+  ids,
+  onChange,
+}: {
+  tags: { id: number; name: string }[] | undefined
+  failed: boolean
+  mode: TagMode
+  ids: number[]
+  onChange: (mode: TagMode, ids: number[]) => void
+}) {
+  return (
+    <Popover
+      form
+      label={t("Filter")}
+      sheetHeading={{ onClear: ids.length ? () => onChange(mode, []) : undefined }}
+      align="end"
+      trigger={
+        <Pill
+          icon={FunnelIcon}
+          disabled={!tags}
+          set={ids.length > 0}
+          count={ids.length}
+          onClear={failed && ids.length ? () => onChange(mode, []) : undefined}
+          aria-label={ids.length ? (ids.length === 1 ? t("Filter, {length} tag", { length: ids.length }) : t("Filter, {length} tags", { length: ids.length })) : t("Filter")}
+        >{t("Filter")}</Pill>
+      }
+    >
+      <TagFilterOptions tags={tags ?? []} mode={mode} ids={ids} onChange={onChange} />
+    </Popover>
+  )
+}
+
 function DashboardPage() {
   const navigate = useNavigate()
   const modules = useModules()
@@ -718,8 +760,8 @@ function DashboardPage() {
     queryFn: () => apiFetch<{ months: Array<{ month: string; balance_cents: number }> }>("/api/dashboard/balance-history?months=6"),
   })
   const forecast = useQuery({
-    queryKey: ["forecast", 6, "full"],
-    queryFn: () => apiFetch<{ months: ForecastMonth[] }>("/api/forecast?horizon=6&mode=full"),
+    queryKey: ["forecast", FORECAST_MONTHS, "full"],
+    queryFn: () => apiFetch<{ months: ForecastMonth[] }>(`/api/forecast?horizon=${FORECAST_MONTHS}&mode=full`),
   })
   const durableQuery = tagIds.length ? `${tagMode === "exclude" ? "exclude_tags" : "tags"}=${tagIds.join(",")}` : ""
   const durable = useQuery({
@@ -737,21 +779,6 @@ function DashboardPage() {
       onClick={() => setPrivacy(!hidden)}
     />
   )
-  if (dashboard.isLoading) {
-    return (
-      <Panel title={t("Dashboard")} actions={privacyToggle} viewRow={<ViewRow>{periodControl}</ViewRow>}>
-        <LoadingBody label={t("Loading dashboard…")} />
-      </Panel>
-    )
-  }
-  if (dashboard.error || !dashboard.data) {
-    return (
-      <Panel title={t("Dashboard")} actions={privacyToggle} viewRow={<ViewRow>{periodControl}</ViewRow>}>
-        <ErrorBody message={t("Unable to load dashboard data.")} />
-      </Panel>
-    )
-  }
-  const data = dashboard.data
   const setTagFilter = (mode: TagMode, ids: number[]) => {
     setEmptyTagMode(mode)
     setSearchParams(
@@ -762,16 +789,56 @@ function DashboardPage() {
       })
     )
   }
+  const showAllCards = () => {
+    setHiddenCards([])
+    storeHiddenCards([])
+  }
+  const actions = (
+    <>
+      {privacyToggle}
+      {hiddenCards.length ? (
+        <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
+          <MenuItem onSelect={showAllCards}>{t("Show hidden cards ({length})", { length: hiddenCards.length })}</MenuItem>
+        </Menu>
+      ) : null}
+    </>
+  )
+  const viewRow = (
+    <ViewRow
+      end={
+        <DashboardFilter
+          tags={dashboard.data?.tags}
+          failed={dashboard.isError}
+          mode={tagMode}
+          ids={tagIds}
+          onChange={setTagFilter}
+        />
+      }
+    >
+      {periodControl}
+    </ViewRow>
+  )
+  if (dashboard.isLoading) {
+    return (
+      <Panel title={t("Dashboard")} actions={actions} viewRow={viewRow}>
+        <LoadingBody label={t("Loading dashboard…")} />
+      </Panel>
+    )
+  }
+  if (dashboard.error || !dashboard.data) {
+    return (
+      <Panel title={t("Dashboard")} actions={actions} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load dashboard data.")} />
+      </Panel>
+    )
+  }
+  const data = dashboard.data
   const hideCard = (key: CardKey) => {
     const next = [...hiddenCards, key]
     setHiddenCards(next)
     storeHiddenCards(next)
   }
   const netWorthCard = modules.portfolio && !hiddenCards.includes("networth") ? <NetWorthCard onHide={() => hideCard("networth")} /> : null
-  const showAllCards = () => {
-    setHiddenCards([])
-    storeHiddenCards([])
-  }
   const categoriesById = new Map(data.categories.map((category) => [category.id, category]))
   const ledgerUrl: LedgerUrl = (categoryId, range, type) => {
     const params = new URLSearchParams()
@@ -851,43 +918,7 @@ function DashboardPage() {
   )
 
   return (
-    <Panel
-      title={t("Dashboard")}
-      actions={
-        <>
-          {privacyToggle}
-          {hiddenCards.length ? (
-            <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
-              <MenuItem onSelect={showAllCards}>{t("Show hidden cards ({length})", { length: hiddenCards.length })}</MenuItem>
-            </Menu>
-          ) : null}
-        </>
-      }
-      viewRow={
-        <ViewRow
-          end={
-            <Popover
-              form
-              label={t("Filter")}
-              sheetHeading={{ onClear: tagIds.length ? () => setTagFilter(tagMode, []) : undefined }}
-              align="end"
-              trigger={
-                <Pill
-                  icon={FunnelIcon}
-                  set={tagIds.length > 0}
-                  count={tagIds.length}
-                  aria-label={tagIds.length ? (tagIds.length === 1 ? t("Filter, {length} tag", { length: tagIds.length }) : t("Filter, {length} tags", { length: tagIds.length })) : t("Filter")}
-                >{t("Filter")}</Pill>
-              }
-            >
-              <TagFilterOptions tags={data.tags} mode={tagMode} ids={tagIds} onChange={setTagFilter} />
-            </Popover>
-          }
-        >
-          {periodControl}
-        </ViewRow>
-      }
-    >
+    <Panel title={t("Dashboard")} actions={actions} viewRow={viewRow}>
       {isDesktop ? (
         <>
           <MetricStrip metrics={metrics} />

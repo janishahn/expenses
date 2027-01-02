@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type PointerEvent, type ReactElement, type ReactNode } from "react"
+import { createContext, useContext, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react"
 import { ContextMenu as ContextMenuPrimitive, DropdownMenu } from "radix-ui"
 import type { Icon } from "@phosphor-icons/react"
 import { CheckIcon } from "@phosphor-icons/react/Check"
@@ -24,6 +24,7 @@ export function Menu({
 }) {
   const isDesktop = useIsDesktop()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   if (!isDesktop) {
     return (
       <BottomSheet open={open} onOpenChange={setOpen} title={label} trigger={trigger} onCloseAutoFocus={keepItemFocus}>
@@ -35,7 +36,7 @@ export function Menu({
   }
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger ref={triggerRef} asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align={align}
@@ -43,6 +44,9 @@ export function Menu({
           collisionPadding={8}
           className={clsx(s.floatLayer, s.menu)}
           onCloseAutoFocus={keepItemFocus}
+          onPointerDownOutside={(event) => {
+            if (triggerRef.current?.contains(event.target as Node)) event.preventDefault()
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return
             event.stopPropagation()

@@ -45,6 +45,7 @@ export function BottomSheet({
         <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
           ref={dragRef}
+          onClickCapture={beforeClose}
           aria-describedby={undefined}
           className={clsx(s.floatLayer, s.dialog, s.dialogNarrow)}
           onCloseAutoFocus={onCloseAutoFocus}

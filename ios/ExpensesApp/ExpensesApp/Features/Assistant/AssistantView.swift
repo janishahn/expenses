@@ -18,7 +18,7 @@ struct AssistantScrollVisibility: Equatable {
     let showsJumpButton: Bool
 
     init(geometry: ScrollGeometry, answerEnd: CGFloat) {
-        let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+        let visibleBottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom
         atEnd = geometry.contentSize.height - visibleBottom <= questionGap
         showsJumpButton = answerEnd - visibleBottom > 48
     }
@@ -197,6 +197,7 @@ struct AssistantView: View {
                             }
                             .padding(.horizontal, Spacing.xl)
                             .padding(.bottom, Spacing.l)
+                            .transition(rise)
                         }
                     }
                 }
@@ -213,7 +214,7 @@ struct AssistantView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+                geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             } action: { _, height in
                 viewportHeight = height
             }
@@ -281,8 +282,12 @@ struct AssistantView: View {
                 }
             }
             .frame(minHeight: isLast && turn.id == pinnedQuestionID ? max(0, viewportHeight - Spacing.l) : nil, alignment: .top)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+            .transition(rise)
         }
+    }
+
+    private var rise: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6))
     }
 
     private var recentList: some View {
@@ -397,7 +402,7 @@ private struct AssistantComposer: View {
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: stopTick)
-        .padding(.leading, model.assistantAcceptsImages == true ? Spacing.s : Spacing.l)
+        .padding(.leading, model.assistantAcceptsImages != false ? Spacing.s : Spacing.l)
         .padding(.trailing, Spacing.s)
         .padding(.vertical, Spacing.s)
         .glassEffect(.regular, in: .rect(cornerRadius: sendSize / 2 + Spacing.s))
@@ -519,7 +524,7 @@ private struct AssistantComposer: View {
 
     private var field: some View {
         HStack(alignment: .bottom, spacing: Spacing.s) {
-            if model.assistantAcceptsImages == true {
+            if model.assistantAcceptsImages != false {
                 Menu {
                     Button("Photo Library", systemImage: "photo.on.rectangle") {
                         source = .photos
@@ -536,7 +541,7 @@ private struct AssistantComposer: View {
                         .frame(width: sendSize, height: sendSize)
                         .contentShape(.circle)
                 }
-                .disabled(attachments.count + preparing >= maxAttachments || model.assistantChatState != .ready)
+                .disabled(model.assistantAcceptsImages != true || attachments.count + preparing >= maxAttachments || model.assistantChatState != .ready)
                 .accessibilityLabel("Attach Photo")
                 .accessibilityIdentifier("assistant.attach")
             }
@@ -964,7 +969,9 @@ private struct AssistantApprovalCardView: View {
                     .padding(.horizontal, Spacing.l)
                 }
             }
-            .opacity(item.state == .dismissed || item.state == .failed ? 0.55 : 1)
+            .animation(.easeOut(duration: 0.2)) {
+                $0.opacity(item.state == .dismissed || item.state == .failed ? 0.55 : 1)
+            }
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Spacing.s) {
@@ -988,7 +995,6 @@ private struct AssistantApprovalCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ExpensesTheme.surface(for: scheme), in: .rect(cornerRadius: 20))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: item.state)
         .sensoryFeedback(.success, trigger: item.state) { _, state in state == .applied }
         .sensoryFeedback(.error, trigger: item.state) { _, state in state == .failed }
         .opacity(appeared || !enters ? 1 : 0)
@@ -1101,15 +1107,17 @@ private struct AssistantApprovalCardView: View {
         }
     }
 
-    @ViewBuilder
     private var decision: some View {
-        if item.state == .pending {
-            choices
-                .transition(.opacity)
-        } else {
-            outcome
-                .transition(.opacity)
+        ZStack {
+            if item.state == .pending {
+                choices
+                    .transition(.opacity)
+            } else {
+                outcome
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: item.state)
     }
 
     private var choices: some View {
@@ -1250,8 +1258,10 @@ private struct AssistantActivity: View {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     ForEach(items) { item in
                         AssistantStep(item: item, working: working)
+                            .transition(.asymmetric(insertion: insertion, removal: .identity))
                     }
                 }
+                .animation(.easeOut(duration: 0.2), value: items.count)
                 .padding(.vertical, Spacing.xxs)
                 .transition(.opacity)
             }
@@ -1265,14 +1275,7 @@ private struct AssistantActivity: View {
             ZStack(alignment: .leading) {
                 WorkingLabel(text: label, working: working)
                     .id(labelKey)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .asymmetric(
-                                insertion: .opacity.combined(with: .offset(y: 5)),
-                                removal: .opacity.combined(with: .offset(y: -5))
-                            )
-                    )
+                    .transition(labelTransition)
             }
             .animation(.easeOut(duration: 0.22), value: labelKey)
             Image(systemName: "chevron.right")
@@ -1285,6 +1288,15 @@ private struct AssistantActivity: View {
         .frame(minHeight: 28)
         .contentShape(.rect)
     }
+
+    private var insertion: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6))
+    }
+
+    private var labelTransition: AnyTransition {
+        let removal: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6))
+        return .asymmetric(insertion: insertion, removal: removal.animation(.easeOut(duration: 0.15)))
+    }
 }
 
 private struct WorkingLabel: View {
@@ -1294,7 +1306,7 @@ private struct WorkingLabel: View {
 
     var body: some View {
         if working && !reduceMotion {
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
                 let start = -1.5 * phase
                 Text(text)
@@ -1640,7 +1652,8 @@ enum MarkdownBlock {
     }
 
     private static func withoutImages(_ line: String) -> String {
-        line.replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "")
+        guard line.contains("![") else { return line }
+        return line.replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "")
     }
 
     static func plainText(_ content: String) -> String {

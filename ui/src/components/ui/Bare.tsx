@@ -68,7 +68,7 @@ export function AuthCard({
             </p>
           ) : null}
           {children}
-          {error ? <FieldError>{error}</FieldError> : null}
+          <div className={s.authError}>{error ? <FieldError>{error}</FieldError> : null}</div>
           <Button type="submit" variant="primary" className={s.authSubmit} disabled={submitting}>
             {submitLabel}
           </Button>

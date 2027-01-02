@@ -35,6 +35,8 @@ struct HoldingPriceSection: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ChartMessage(text: emptyText(neverPriced: neverPriced), minHeight: HoldingPriceChart.height)
+                    ChartLegendItem(title: AppLanguage.text("Price"), color: .primary, mark: .line)
+                        .hidden()
                 }
             }
             .padding(.vertical, Spacing.s)
@@ -162,6 +164,7 @@ private struct HoldingPriceChart: View {
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel(plot.labels[index])
                     .accessibilityValue(accessibleValue(index))
+                    .accessibilityHidden(hidden)
             }
             if plot.values.count == 1 {
                 PointMark(x: .value(pointLabel, 0), y: .value(priceLabel, euros(plot.values[0])))
@@ -224,9 +227,11 @@ private struct HoldingPriceChart: View {
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                if !hidden, let euros = value.as(Double.self) {
+                if let euros = value.as(Double.self) {
                     AxisValueLabel {
                         Text(axisPrice(euros))
+                            .opacity(hidden ? 0 : 1)
+                            .accessibilityHidden(hidden)
                     }
                 }
             }

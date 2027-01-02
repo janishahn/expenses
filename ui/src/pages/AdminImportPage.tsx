@@ -175,8 +175,8 @@ function AdminImportPage() {
       page={t("Legacy SQLite import")}
       actions={
         data ? (
-          <Button variant="primary" disabled={commit.isPending} onClick={() => commit.mutate(data)}>
-            {commit.isPending ? t("Importing…") : t("Import")}
+          <Button variant="primary" disabled={commit.isPending} aria-busy={commit.isPending || undefined} onClick={() => commit.mutate(data)}>
+            {t("Import")}
           </Button>
         ) : undefined
       }

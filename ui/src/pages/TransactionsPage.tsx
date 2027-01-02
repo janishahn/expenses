@@ -129,17 +129,19 @@ function Printout({ printout, onDone }: { printout: PrintoutState; onDone: () =>
   ) : null
 }
 
-function listFilters(listParams: URLSearchParams, categories: Category[], emptyTagMode: TagMode) {
+function listFilters(listParams: URLSearchParams, data: TransactionsResponse | undefined, emptyTagMode: TagMode) {
+  const categories = data?.categories ?? []
   const typeParam = listParams.get("type")
   const typeFilter: TypeFilter | null = typeParam === "income" || typeParam === "expense" ? typeParam : null
   const categoryId = Number(listParams.get("category")) || null
+  const categoryFiltered = categoryId !== null && (!data || categories.some((category) => category.id === categoryId))
   const categoryFilter = categoryId ? (categories.find((category) => category.id === categoryId) ?? null) : null
   const includedTagIds = parseTagIds(listParams, ["tag", "tags"])
   const excludedTagIds = parseTagIds(listParams, ["exclude_tags"])
   const tagMode: TagMode = excludedTagIds.length ? "exclude" : includedTagIds.length ? "include" : emptyTagMode
   const tagIds = tagMode === "exclude" ? excludedTagIds : includedTagIds
   const filterCount = (typeFilter ? 1 : 0) + (categoryId ? 1 : 0) + (tagIds.length ? 1 : 0)
-  return { typeFilter, categoryId, categoryFilter, tagMode, tagIds, filterCount }
+  return { categories, tags: data?.tags ?? [], typeFilter, categoryId, categoryFiltered, categoryFilter, tagMode, tagIds, filterCount }
 }
 
 function transactionsOrigin(fromParam: string | null) {
@@ -182,12 +184,16 @@ function TypeFilterMenu({ typeFilter, onChange }: { typeFilter: TypeFilter | nul
 function CategoryFilterPicker({
   categories,
   categoryId,
+  filtered,
   categoryFilter,
+  disabled,
   onChange,
 }: {
   categories: Category[]
   categoryId: number | null
+  filtered: boolean
   categoryFilter: Category | null
+  disabled: boolean
   onChange: (value: number | null) => void
 }) {
   return (
@@ -205,8 +211,9 @@ function CategoryFilterPicker({
               <CategoryGlyph color={categoryFilter.color} icon={categoryFilter.icon} name={categoryFilter.name} />
             ) : undefined
           }
-          set={Boolean(categoryFilter)}
-          onClear={categoryFilter ? () => onChange(null) : undefined}
+          set={filtered}
+          disabled={disabled}
+          onClear={filtered ? () => onChange(null) : undefined}
           clearLabel={t("Clear category filter")}
         >
           {categoryLabel(categoryFilter?.name) ?? t("Category")}
@@ -220,11 +227,13 @@ function TagFilterPill({
   tags,
   tagMode,
   tagIds,
+  disabled,
   onChange,
 }: {
   tags: TransactionsResponse["tags"]
   tagMode: TagMode
   tagIds: number[]
+  disabled: boolean
   onChange: (mode: TagMode, ids: number[]) => void
 }) {
   const tagLabel =
@@ -240,6 +249,7 @@ function TagFilterPill({
       trigger={
         <Pill
           icon={TagIcon}
+          disabled={disabled}
           set={tagIds.length > 0}
           onClear={tagIds.length ? () => onChange(tagMode, []) : undefined}
           clearLabel={t("Clear tag filter")}
@@ -260,6 +270,7 @@ function FilterSheet({
   tags,
   tagMode,
   tagIds,
+  disabled,
   onTypeChange,
   onTagsChange,
   onClear,
@@ -270,6 +281,7 @@ function FilterSheet({
   tags: TransactionsResponse["tags"]
   tagMode: TagMode
   tagIds: number[]
+  disabled: boolean
   onTypeChange: (value: TypeFilter | null) => void
   onTagsChange: (mode: TagMode, ids: number[]) => void
   onClear: () => void
@@ -281,7 +293,7 @@ function FilterSheet({
       sheetHeading={{ onClear: filterCount ? onClear : undefined }}
       align="end"
       trigger={
-        <Pill icon={FunnelIcon} set={filterCount > 0}>{t("Filter")}</Pill>
+        <Pill icon={FunnelIcon} set={filterCount > 0} disabled={disabled}>{t("Filter")}</Pill>
       }
     >
       <FieldGrid narrow>
@@ -389,9 +401,10 @@ function transactionsFooter({
 }): ReactNode {
   const { items, has_more, page, limit, total } = data
   const first = (page - 1) * limit + 1
+  const paged = page > 1 || has_more
   return items.length ? (
-    <ListFooter>
-      {page > 1 || has_more ? (
+    <ListFooter paged={paged}>
+      {paged ? (
         <>
           {first}–{first + items.length - 1} {t("of")} {total}
           <IconButton icon={CaretLeftIcon} label={t("Previous page")} disabled={page <= 1} onClick={() => onPage(page - 1)} />
@@ -783,43 +796,10 @@ function TransactionsPage() {
   }, printable)
 
   const addButton = <AddTransactionButton key="add" onClick={openAddTransaction} />
-  const loadingViewRow = (
-    <ViewRow>
-      <PeriodControl
-        value={periodFromSearch(searchParams, DEFAULT_PERIOD)}
-        onChange={(next) => setSearchParams(buildSearchParams(writePeriodToSearch(searchParams, next), { page: "1" }))}
-        loading={isPlaceholderData}
-      />
-    </ViewRow>
-  )
-  const loadingActions = (
-    <>
-      <IconButton icon={MagnifyingGlassIcon} label={t("Search")} disabled />
-      {addButton}
-      <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
-    </>
-  )
-  if (isLoading) {
-    return (
-      <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
-        <LoadingBody label={t("Loading transactions…")} />
-        {canonicalRedirect}
-      </Panel>
-    )
-  }
-  if (error || !data) {
-    return (
-      <Panel title={t("Transactions")} actions={loadingActions} viewRow={loadingViewRow}>
-        <ErrorBody message={t("Unable to load transactions.")} />
-        {canonicalRedirect}
-      </Panel>
-    )
-  }
-
-  const { items, has_more, page, total, categories, tags } = data
-  const { typeFilter, categoryId, categoryFilter, tagMode, tagIds, filterCount } = listFilters(listParams, categories, emptyTagMode)
+  const { categories, tags, typeFilter, categoryId, categoryFiltered, categoryFilter, tagMode, tagIds, filterCount } = listFilters(listParams, data, emptyTagMode)
   const period = periodFromSearch(searchParams, DEFAULT_PERIOD)
   const origin = transactionsOrigin(searchParams.get("from"))
+  const parents = origin ? [origin] : undefined
   const title = transactionsTitle(origin, categoryFilter)
   const searchVisible = searchOpen || Boolean(searchQuery)
   const filtered = Boolean(filterCount || searchQuery)
@@ -842,6 +822,7 @@ function TransactionsPage() {
   }
   const clearFilters = () => {
     setSearchDraft(null)
+    setSearchOpen(false)
     updateList({ type: null, category: null, tag: null, tags: null, exclude_tags: null, q: null })
   }
   const setPeriod = (next: PeriodSelection) => {
@@ -849,6 +830,112 @@ function TransactionsPage() {
     params.set("page", "1")
     setSearchParams(params)
   }
+  const searchField = searchVisible ? (
+    <TextField
+      ref={searchInputRef}
+      autoFocus={searchOpen}
+      type="search"
+      icon={MagnifyingGlassIcon}
+      aria-label={t("Search transactions")}
+      placeholder={t("Search")}
+      value={searchText}
+      onChange={(event) => setSearch(event.target.value)}
+      onClear={() => {
+        setSearchOpen(true)
+        setSearch("")
+        searchInputRef.current?.focus()
+      }}
+      onFocus={() => setSearchOpen(true)}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        if (searchText) {
+          setSearch("")
+        } else {
+          setSearchOpen(false)
+          searchButtonRef.current?.focus()
+        }
+      }}
+    />
+  ) : null
+
+  const typePill = <TypeFilterMenu typeFilter={typeFilter} onChange={setTypeFilter} />
+  const categoryPill = (
+    <CategoryFilterPicker disabled={!data} categories={categories} categoryId={categoryId} filtered={categoryFiltered} categoryFilter={categoryFilter} onChange={setCategoryFilter} />
+  )
+  const tagPill = <TagFilterPill disabled={!data} tags={tags} tagMode={tagMode} tagIds={tagIds} onChange={setTagFilter} />
+  const filterSheet = (
+    <FilterSheet
+      disabled={!data}
+      typeFilter={typeFilter}
+      filterCount={filterCount}
+      categoryPill={categoryPill}
+      tags={tags}
+      tagMode={tagMode}
+      tagIds={tagIds}
+      onTypeChange={setTypeFilter}
+      onTagsChange={setTagFilter}
+      onClear={() => updateList({ type: null, category: null, tag: null, tags: null, exclude_tags: null })}
+    />
+  )
+
+  const searchButton = (
+    <IconButton
+      icon={MagnifyingGlassIcon}
+      ref={searchButtonRef}
+      label={t("Search")}
+      aria-expanded={searchVisible}
+      onClick={() => {
+        if (searchVisible && !searchText) {
+          setSearchOpen(false)
+          return
+        }
+        setSearchOpen(true)
+        searchInputRef.current?.focus()
+      }}
+    />
+  )
+  const viewRow = (
+    <ViewRow end={isDesktop ? null : filterSheet}>
+      {searchField}
+      <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
+      <ViewRowFilters
+        typePill={typePill}
+        categoryPill={categoryPill}
+        tagPill={tagPill}
+        typeFiltered={Boolean(typeFilter)}
+        categoryFiltered={categoryFiltered}
+        tagFiltered={tagIds.length > 0}
+        clearable={filtered}
+        onClear={clearFilters}
+      />
+    </ViewRow>
+  )
+  const loadingActions = (
+    <>
+      {searchButton}
+      {addButton}
+      <IconButton icon={DotsThreeIcon} label={t("More actions")} disabled />
+    </>
+  )
+  if (isLoading) {
+    return (
+      <Panel title={title} parents={parents} actions={loadingActions} viewRow={viewRow}>
+        <LoadingBody label={t("Loading transactions…")} />
+        {canonicalRedirect}
+      </Panel>
+    )
+  }
+  if (error || !data) {
+    return (
+      <Panel title={title} parents={parents} actions={loadingActions} viewRow={viewRow}>
+        <ErrorBody message={t("Unable to load transactions.")} />
+        {canonicalRedirect}
+      </Panel>
+    )
+  }
+
+  const { items, has_more, page, total } = data
   const changePage = (nextPage: number) => setSearchParams(buildSearchParams(searchParams, { page: String(nextPage) }))
 
   const openPeek = (id: number) => {
@@ -1003,51 +1090,6 @@ function TransactionsPage() {
     return <Amount cents={dayNet(rows)} kind="signed" />
   }
 
-  const searchField = searchVisible ? (
-    <TextField
-      ref={searchInputRef}
-      autoFocus={searchOpen}
-      type="search"
-      icon={MagnifyingGlassIcon}
-      aria-label={t("Search transactions")}
-      placeholder={t("Search")}
-      value={searchText}
-      onChange={(event) => setSearch(event.target.value)}
-      onClear={() => setSearch("")}
-      onBlur={() => setSearchOpen(false)}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return
-        event.preventDefault()
-        if (searchText) {
-          setSearchOpen(true)
-          setSearch("")
-        } else {
-          setSearchOpen(false)
-          searchButtonRef.current?.focus()
-        }
-      }}
-    />
-  ) : null
-
-  const typePill = <TypeFilterMenu typeFilter={typeFilter} onChange={setTypeFilter} />
-  const categoryPill = (
-    <CategoryFilterPicker categories={categories} categoryId={categoryId} categoryFilter={categoryFilter} onChange={setCategoryFilter} />
-  )
-  const tagPill = <TagFilterPill tags={tags} tagMode={tagMode} tagIds={tagIds} onChange={setTagFilter} />
-  const filterSheet = (
-    <FilterSheet
-      typeFilter={typeFilter}
-      filterCount={filterCount}
-      categoryPill={categoryPill}
-      tags={tags}
-      tagMode={tagMode}
-      tagIds={tagIds}
-      onTypeChange={setTypeFilter}
-      onTagsChange={setTagFilter}
-      onClear={() => updateList({ type: null, category: null, tag: null, tags: null, exclude_tags: null })}
-    />
-  )
-
   const deleteRow = async (id: number) => {
     if (!(await confirmDialog({ title: t("Delete this transaction?"), description: t("It moves to Trash.") }))) return
     try {
@@ -1060,25 +1102,15 @@ function TransactionsPage() {
   }
   const peekRow = items.find((row) => row.id === peekId)
 
-
   return (
     <Panel
       title={title}
-      parents={origin ? [origin] : undefined}
+      parents={parents}
       peekOpen={peekId !== null}
       layout="fill"
       actions={
         <>
-          <IconButton
-            icon={MagnifyingGlassIcon}
-            ref={searchButtonRef}
-            label={t("Search")}
-            aria-expanded={searchVisible}
-            onClick={() => {
-              setSearchOpen(true)
-              searchInputRef.current?.focus()
-            }}
-          />
+          {searchButton}
           {addButton}
           <MoreActionsMenu
             exportHref={exportHref}
@@ -1089,22 +1121,7 @@ function TransactionsPage() {
           />
         </>
       }
-      viewRow={
-        <ViewRow end={isDesktop ? null : filterSheet}>
-          {searchField}
-          <PeriodControl value={period} onChange={setPeriod} loading={isPlaceholderData} />
-          <ViewRowFilters
-            typePill={typePill}
-            categoryPill={categoryPill}
-            tagPill={tagPill}
-            typeFiltered={Boolean(typeFilter)}
-            categoryFiltered={Boolean(categoryFilter)}
-            tagFiltered={tagIds.length > 0}
-            clearable={filtered}
-            onClear={clearFilters}
-          />
-        </ViewRow>
-      }
+      viewRow={viewRow}
     >
       <PeekLayout
         main={

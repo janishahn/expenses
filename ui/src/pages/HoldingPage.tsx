@@ -42,7 +42,7 @@ import { shortDateLabel } from "../app/transactions"
 import { Amount, Gain } from "../components/ui/Amount"
 import { Button, IconButton, LinkButton } from "../components/ui/Button"
 import { ChartCard, ChartTable, ChartTooltip, type LegendEntry } from "../components/ui/ChartCard"
-import { CardRow, LineChart, type LineMarker } from "../components/ui/Charts"
+import { CardRow, ChartLoading, LineChart, type LineMarker } from "../components/ui/Charts"
 import { DayBand } from "../components/ui/DayBand"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
@@ -228,7 +228,9 @@ function PriceCard({
     enabled: intradayRange !== null,
     placeholderData: undefined,
   })
-  const plot = pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
+  const loading = intraday.isLoading
+  const height = isDesktop ? 230 : 170
+  const plot = loading ? null : pricePlot(range, history, intradayRange ? intraday.data : undefined, bookings)
   const costValues = plot && !intradayRange ? averageCostLevelMicros(holding, splitDays, plot.dates) : null
   const setRange = (next: ChartRange) => {
     const params = new URLSearchParams(searchParams)
@@ -258,6 +260,9 @@ function PriceCard({
       </Fragment>
     ))
   const neverPriced = !history.prices.length && !intraday.data?.points.length
+  const empty =
+    plot || loading ? undefined : neverPriced ? t("No prices yet") : range === "1d" ? t("No prices today yet") : t("No prices in this range")
+  const keepsFrame = loading || (intradayRange !== null && !neverPriced)
   return (
     <ChartCard
       title={t("Price")}
@@ -269,19 +274,11 @@ function PriceCard({
         ...(costValues ? [COST_ENTRY] : []),
         ...BOOKING_ENTRIES.filter((entry) => plot?.markers.some((marker) => marker.group === entry.key)),
       ]}
-      empty={
-        plot
-          ? undefined
-          : intradayRange && intraday.isLoading
-            ? t("Loading…")
-            : neverPriced
-              ? t("No prices yet")
-              : range === "1d"
-                ? t("No prices today yet")
-                : t("No prices in this range")
-      }
+      empty={keepsFrame ? undefined : empty}
       table={() => (
-        plot ? (
+        keepsFrame && !plot ? (
+          <ChartLoading height={height} text={empty} />
+        ) : plot ? (
           <ChartTable
             label={t("Prices")}
             columns={costValues ? [t("Date"), t("Price"), t("Average cost"), t("Bookings")] : [t("Date"), t("Price"), t("Bookings")]}
@@ -299,11 +296,13 @@ function PriceCard({
       )}
     >
       {(focus) =>
-        plot ? (
+        keepsFrame && !plot ? (
+          <ChartLoading height={height} text={empty} />
+        ) : plot ? (
           <LineChart
             labels={plot.labels}
             ticks={plot.ticks}
-            height={isDesktop ? 230 : 170}
+            height={height}
             formatY={(value) => formatAmountTick(value / 10_000)}
             focus={focus}
             series={[
@@ -788,7 +787,7 @@ function HoldingPage() {
   const loading = [history, holdings, allBookings, depots, realized, dividends].some((query) => query.isLoading)
   if (loading) {
     return (
-      <Panel title={t("Security")} parents={crumbs}>
+      <Panel title={t("Security")} parents={crumbs} viewRow={scopeRow}>
         <LoadingBody label={t("Loading the holding…")} />
       </Panel>
     )

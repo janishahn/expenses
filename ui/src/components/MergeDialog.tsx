@@ -29,7 +29,7 @@ export function MergeDialog<T extends Named>({
   endpoint: string
   body: (targetId: number) => object
   invalidate: string[]
-  renderCounts: (counts: MergeCounts) => ReactNode
+  renderCounts: (counts: MergeCounts | undefined) => ReactNode
   onClose: () => void
   onMerged: (target: T) => void
 }) {
@@ -50,7 +50,7 @@ export function MergeDialog<T extends Named>({
       if (target) onMerged(target)
     },
   })
-  const counts = targetId !== null ? preview.data?.counts : undefined
+  const counts = targetId !== null && !preview.isPlaceholderData ? preview.data?.counts : undefined
   const failure = merge.error ?? preview.error
   return (
     <Dialog
@@ -82,7 +82,7 @@ export function MergeDialog<T extends Named>({
           </Select>
         </Field>
       </FieldGrid>
-      {counts ? <PropertyList>{renderCounts(counts)}</PropertyList> : null}
+      <PropertyList>{renderCounts(counts)}</PropertyList>
       {failure ? <FieldError>{getApiErrorMessage(failure, errorMessage)}</FieldError> : null}
     </Dialog>
   )

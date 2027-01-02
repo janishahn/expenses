@@ -3,6 +3,7 @@ import SwiftUI
 struct ReconciliationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var resolved = false
     @State private var account: String?
     @State private var outcome: BankRowResolution?
@@ -146,7 +147,7 @@ struct ReconciliationView: View {
             if succeeded {
                 changed += 1
             }
-            await reload()
+            await reload(animatingRows: succeeded)
         }
         .sensoryFeedback(.success, trigger: changed)
         .failureAlert($failure)
@@ -330,7 +331,7 @@ struct ReconciliationView: View {
         }
     }
 
-    private func reload() async {
+    private func reload(animatingRows: Bool = false) async {
         let query = query
         let pages = min(max((try? rows?.get().pages) ?? 1, 1), 4)
         let accountsResult = await model.chart { try await $0.bankAccounts(token: $1) }
@@ -350,7 +351,9 @@ struct ReconciliationView: View {
         if let list = try? accountsResult.get() {
             accounts = list
         }
-        rows = result.map { Rows(items: $0.items, total: $0.total, pages: pages) }
+        withAnimation(animatingRows && !reduceMotion ? .default : nil) {
+            rows = result.map { Rows(items: $0.items, total: $0.total, pages: pages) }
+        }
         reloads += 1
     }
 
@@ -419,12 +422,13 @@ struct ReconciliationView: View {
         }
         pending = true
         defer { pending = false }
-        if await action() {
+        let succeeded = await action()
+        if succeeded {
             changed += 1
         } else if failure == nil {
             failure = BankRowFailure(title: failedTitle, message: model.lastError?.message ?? AppLanguage.text("The bank row could not be updated."))
         }
-        await reload()
+        await reload(animatingRows: succeeded)
     }
 }
 

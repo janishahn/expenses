@@ -260,6 +260,7 @@ enum CfdFeeSheetMode: Identifiable, Hashable {
 struct CfdSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let depotID: Int
     let mode: CfdSheetMode
@@ -394,7 +395,7 @@ struct CfdSheet: View {
                 .expensesRowBackground()
 
                 Section {
-                    Toggle("Closed", isOn: $fields.closed.animation())
+                    Toggle("Closed", isOn: $fields.closed.animation(reduceMotion ? nil : .default))
                     if fields.closed {
                         DatePicker("Closed on", selection: $fields.closedOn, in: fields.openedOn...max(fields.openedOn, today), displayedComponents: .date)
                             .environment(\.locale, AppFormatters.displayLocale)
@@ -428,8 +429,10 @@ struct CfdSheet: View {
                         .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? AppLanguage.text("Checking…") : AppLanguage.text("Save"), role: .confirm) {
+                    Button(role: .confirm) {
                         Task { await save() }
+                    } label: {
+                        BusyLabel(AppLanguage.text("Save"), busy: saving)
                     }
                     .disabled(saving)
                 }

@@ -12,6 +12,7 @@ struct OverviewValueSection: View {
     @Binding var range: PortfolioRangeSelection
     @Binding var chartView: OverviewChartView
     let performance: Result<PortfolioPerformance, APIErrorInfo>?
+    let latest: PortfolioPerformance?
     let intraday: Result<PortfolioIntraday, APIErrorInfo>?
     let loadingIntraday: Bool
     let compareWith: (String?) -> Void
@@ -46,9 +47,13 @@ struct OverviewValueSection: View {
             return thinned(intradayPoints).map { Point(date: $0.at, valueCents: $0.valueCents, investedCents: nil) }
         }
         if let daily, !asReturn, !daily.points.isEmpty {
-            return thinned(daily.points).map { Point(date: $0.date, valueCents: $0.valueCents, investedCents: $0.investedCents) }
+            return dailyPoints(daily)
         }
         return nil
+    }
+
+    private func dailyPoints(_ data: PortfolioPerformance) -> [Point] {
+        thinned(data.points).map { Point(date: $0.date, valueCents: $0.valueCents, investedCents: $0.investedCents) }
     }
 
     var body: some View {
@@ -69,13 +74,19 @@ struct OverviewValueSection: View {
                     returnChart(points, name: benchmarkName(daily))
                     returnLegend(daily)
                 } else if asReturn {
+                    if let latest, hasReturn(latest) {
+                        returnLead(latest, benchmarkEnd: returnPoints(latest).last?.benchmark)
+                            .hidden()
+                    }
                     ChartMessage(text: emptyText, minHeight: chartHeight)
-                    returnLegend(daily)
+                    returnLegend(daily ?? latest)
                 } else if let points {
                     valueChart(points, daily: points.first?.investedCents != nil)
                     valueLegend(points)
                 } else {
                     ChartMessage(text: emptyText, minHeight: chartHeight)
+                    valueLegend(latest.map(dailyPoints) ?? [])
+                        .hidden()
                 }
             }
             .padding(.vertical, Spacing.s)

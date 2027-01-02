@@ -445,6 +445,11 @@ struct RecurringRuleView: View {
             case nil:
                 Text("Loading…")
                     .foregroundStyle(.secondary)
+                ForEach(1..<4, id: \.self) { _ in
+                    Text("–")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             case .failure:
                 Text("Preview unavailable")
                     .foregroundStyle(.secondary)

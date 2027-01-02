@@ -22,6 +22,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { FileRow, FormCard } from "../components/ui/Sheet"
 import { Switch } from "../components/ui/Switch"
 import { Field, FieldError, FieldGrid, TextArea, TextField } from "../components/ui/TextField"
+import { showToast } from "../components/ui/toast-store"
 import { useObjectUrls } from "../components/ui/hooks"
 
 type ReportTag = { id: number; name: string; is_hidden_from_filters: boolean; archived_at: string | null }
@@ -115,7 +116,6 @@ function ReportBuilderPage() {
   const [tagIds, setTagIds] = useState<number[]>([])
   const [generating, setGenerating] = useState(false)
   const [checked, setChecked] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState<GeneratedFile | null>(null)
   const objectUrls = useObjectUrls()
 
@@ -144,7 +144,6 @@ function ReportBuilderPage() {
   const shownMissing = checked ? missing : NOTHING_MISSING
 
   const generate = async () => {
-    setError(null)
     if (missing.sections || missing.categories || missing.tags) {
       setChecked(true)
       return
@@ -190,7 +189,7 @@ function ReportBuilderPage() {
       }
     } catch (failure) {
       popup?.close()
-      setError(getApiErrorMessage(failure, t("Unable to generate report.")))
+      showToast({ message: getApiErrorMessage(failure, t("Unable to generate report.")) })
     } finally {
       setGenerating(false)
     }
@@ -223,25 +222,6 @@ function ReportBuilderPage() {
       }
     >
       <FormCard
-        top={
-          file || error ? (
-            <>
-              {file ? (
-                <FileRow
-                  icon={FilePdfIcon}
-                  name={file.filename}
-                  meta={t("Generated {time}", { time: TIME.format(file.at) })}
-                  action={
-                    <Button variant="ghost" size="small" icon={DownloadSimpleIcon} onClick={download}>
-                      {t("Download")}
-                    </Button>
-                  }
-                />
-              ) : null}
-              {error ? <FieldError>{error}</FieldError> : null}
-            </>
-          ) : undefined
-        }
         main={
           <PropertyList wide keepRows>
             <Property label={t("Date range")} editable>
@@ -358,9 +338,25 @@ function ReportBuilderPage() {
           </>
         }
         wide={
-          <PeekSection title={t("Notes")}>
-            <TextArea aria-label={t("Notes")} placeholder={t("Tax year 2026, prepared for my accountant")} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
-          </PeekSection>
+          <>
+            <PeekSection title={t("Notes")}>
+              <TextArea aria-label={t("Notes")} placeholder={t("Tax year 2026, prepared for my accountant")} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            </PeekSection>
+            {file ? (
+              <PeekSection title={t("File")}>
+                <FileRow
+                  icon={FilePdfIcon}
+                  name={file.filename}
+                  meta={t("Generated {time}", { time: TIME.format(file.at) })}
+                  action={
+                    <Button variant="ghost" size="small" icon={DownloadSimpleIcon} onClick={download}>
+                      {t("Download")}
+                    </Button>
+                  }
+                />
+              </PeekSection>
+            ) : null}
+          </>
         }
       />
     </Panel>

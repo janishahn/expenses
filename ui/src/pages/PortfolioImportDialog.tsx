@@ -94,7 +94,7 @@ function PreviewRow({ row, names }: { row: ImportRow; names: Map<string, string>
 
 type Holding = NonNullable<PortfolioImportPreview["holdings"]>["positions"][number]
 
-function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: string | undefined; onIsin: (isin: string) => void }) {
+function HoldingRow({ holding, typed, disabled, onIsin }: { holding: Holding; typed: string | undefined; disabled: boolean; onIsin: (isin: string) => void }) {
   return (
     <>
       <Row {...HOLDING_COLUMNS}>
@@ -117,6 +117,7 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
               placeholder="ISIN"
               value={typed ?? ""}
               maxLength={12}
+              disabled={disabled}
               onChange={(event) => onIsin(event.target.value.trim().toUpperCase())}
             />
           </CellControls>
@@ -126,7 +127,7 @@ function HoldingRow({ holding, typed, onIsin }: { holding: Holding; typed: strin
   )
 }
 
-function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry: () => void }) {
+function IsinLookupLines({ positions, disabled, onRetry }: { positions: Holding[]; disabled: boolean; onRetry: () => void }) {
   const unreachable = positions.filter((holding) => holding.isin_lookup === "unreachable").length
   const unknown = positions.filter((holding) => holding.isin_lookup === "unknown").length
   return (
@@ -136,7 +137,7 @@ function IsinLookupLines({ positions, onRetry }: { positions: Holding[]; onRetry
           <Status icon={WarningIcon} tone="bad" wrap>
             {unreachable === 1 ? t("Consorsbank didn't answer for 1 security") : t("Consorsbank didn't answer for {count} securities", { count: formatCount(unreachable) })}
           </Status>
-          <Button onClick={onRetry}>{t("Try again")}</Button>
+          <Button disabled={disabled} onClick={onRetry}>{t("Try again")}</Button>
         </>
       ) : null}
       {unknown ? (
@@ -221,12 +222,16 @@ function ImportPreview({
   data,
   files,
   typed,
+  disabled,
+  reading,
   onIsin,
   onRetry,
 }: {
   data: PortfolioImportPreview
   files: File[]
   typed: Record<string, string>
+  disabled: boolean
+  reading: boolean
   onIsin: (wkn: string, isin: string) => void
   onRetry: () => void
 }) {
@@ -234,17 +239,18 @@ function ImportPreview({
   const names = new Map(bookedInstruments(bookings.data).map((instrument) => [instrument.isin, instrumentName(instrument)]))
   const fresh = data.rows.filter((row) => !row.duplicate && row.matches_transaction_id === null)
   const booked = data.rows.filter((row) => row.matches_transaction_id !== null)
+  const count = (value: number) => (reading ? "–" : formatCount(value))
   const dates = data.rows.map((row) => row.occurred_on).sort()
   return (
-    <>
+    <div aria-busy={reading || undefined}>
       <PropertyList>
         {data.depot.number_ending ? <Property label={t("Depot number")}>{data.depot.number_ending}</Property> : null}
         <Property label={t("Files")}>{filesLabel(files)}</Property>
         {dates.length ? <Property label={t("Dates")}>{formatDateRange(dates[0], dates[dates.length - 1])}</Property> : null}
         {data.errors.length ? null : (
           <>
-            {data.duplicate_count ? <Property label={t("Already imported")}>{formatCount(data.duplicate_count)}</Property> : null}
-            {data.matched_count ? <Property label={t("Already booked")}>{formatCount(data.matched_count)}</Property> : null}
+            {data.duplicate_count ? <Property label={t("Already imported")}>{count(data.duplicate_count)}</Property> : null}
+            {data.matched_count ? <Property label={t("Already booked")}>{count(data.matched_count)}</Property> : null}
           </>
         )}
       </PropertyList>
@@ -259,7 +265,7 @@ function ImportPreview({
       {data.holdings?.already_imported ? <Status wrap>{t("These holdings were imported before.")}</Status> : null}
       {data.holdings && !data.holdings.already_imported && !data.errors.length ? (
         <>
-          <IsinLookupLines positions={data.holdings.positions} onRetry={onRetry} />
+          <IsinLookupLines positions={data.holdings.positions} disabled={disabled} onRetry={onRetry} />
           <List flat label={t("Holdings")}>
             <DayBand label={t("Holdings on {daterange}", { daterange: formatDateRange(data.holdings.taken_on, data.holdings.taken_on) })} end={formatCount(data.holdings.positions.length)} />
             <ListHead flat {...HOLDING_COLUMNS}>
@@ -269,7 +275,7 @@ function ImportPreview({
               <Cell align="right">{t("Cost")}</Cell>
             </ListHead>
             {data.holdings.positions.map((holding) => (
-              <HoldingRow key={holding.wkn} holding={holding} typed={typed[holding.wkn]} onIsin={(isin) => onIsin(holding.wkn, isin)} />
+              <HoldingRow key={holding.wkn} holding={holding} typed={typed[holding.wkn]} disabled={disabled} onIsin={(isin) => onIsin(holding.wkn, isin)} />
             ))}
           </List>
         </>
@@ -280,7 +286,7 @@ function ImportPreview({
           label={t("New bookings")}
           footer={fresh.length > PREVIEW_ROWS ? <ListFooter>{moreBookingsLabel(fresh.length - PREVIEW_ROWS)}</ListFooter> : null}
         >
-          <DayBand label={t("New")} end={formatCount(fresh.length)} />
+          <DayBand label={t("New")} end={count(fresh.length)} />
           {fresh.slice(0, PREVIEW_ROWS).map((row, index) => (
             <PreviewRow key={index} row={row} names={names} />
           ))}
@@ -290,13 +296,13 @@ function ImportPreview({
       ) : null}
       {booked.length ? (
         <List flat label={t("Already booked")}>
-          <DayBand label={t("Already booked")} end={formatCount(booked.length)} />
+          <DayBand label={t("Already booked")} end={count(booked.length)} />
           {booked.map((row, index) => (
             <PreviewRow key={index} row={row} names={names} />
           ))}
         </List>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -349,6 +355,7 @@ export function PortfolioImportDialog({
   const depots = useDepots()
   const bookings = useBookings()
   const [batch, setBatch] = useState<Batch | null>(null)
+  const [lastRead, setLastRead] = useState<PortfolioImportPreview>()
   const [newName, setNewName] = useState<string | null>(null)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [atOnce, setAtOnce] = useState<"import" | "nothing new" | null>(null)
@@ -381,7 +388,7 @@ export function PortfolioImportDialog({
   })
   const pending = preview.isPending || commit.isPending || undo.isPending
   const storing = commit.isPending || undo.isPending
-  const data = batch ? preview.data : undefined
+  const data = preview.data ?? (preview.isPending ? lastRead : undefined)
   const stale = isApiErrorStatus(commit.error, 409) && !newDepot(data)
   const name = newName ?? data?.depot.name ?? ""
   const stage = stageOf(batch, data, commit.data, preview.isPending, atOnce, commit.isPending)
@@ -396,6 +403,7 @@ export function PortfolioImportDialog({
     })
   const run = (next: Batch, onPreviewed?: (previewed: PortfolioImportPreview) => void) => {
     setBatch(next)
+    setLastRead(data)
     setAtOnce(null)
     commit.reset()
     preview.mutate(next, { onSuccess: onPreviewed })
@@ -419,16 +427,17 @@ export function PortfolioImportDialog({
   }
   const previewAgain = () => {
     if (!batch) return
+    setLastRead(data)
     commit.reset()
     preview.mutate(batch)
   }
   const changeDepot = (value: string) => {
     if (!batch || !data) return
-    setNewName(null)
+    setNewName(value === NEW_DEPOT ? data.depot.new_name : null)
     run({ files: batch.files, choice: value === NEW_DEPOT ? { newName: data.depot.new_name } : { accountId: Number(value) } })
   }
   const importNow = () => {
-    if (batch && data) store(batch, data, typed, name.trim())
+    if (batch && preview.data) store(batch, preview.data, typed, name.trim())
   }
   const nameTaken = newDepot(data) && isApiErrorStatus(commit.error, 409)
   const failure = nameTaken ? null : failureMessage(preview.error, commit.error, undo.error)
@@ -463,7 +472,7 @@ export function PortfolioImportDialog({
       {stage === "review" && data && batch ? (
         <>
           <DepotChoice
-            data={data}
+            depotId={chosenDepot(batch.choice, data)}
             name={name}
             nameError={nameTaken ? getApiErrorMessage(commit.error, "") : null}
             disabled={pending}
@@ -474,10 +483,11 @@ export function PortfolioImportDialog({
             }}
           />
           <ImportPreview
-            key={JSON.stringify(batch.choice)}
             data={data}
             files={batch.files}
             typed={typed}
+            disabled={pending}
+            reading={preview.isPending}
             onIsin={(wkn, isin) => setTyped((current) => ({ ...current, [wkn]: isin }))}
             onRetry={previewAgain}
           />
@@ -579,13 +589,13 @@ function ReviewFooter({
   return (
     <>
       <Button variant="ghost" disabled={importing} onClick={onCancel}>{t("Cancel")}</Button>
-      {!data ? null : !importable(data) ? (
+      {data && !importable(data) ? (
         <Button variant="primary" onClick={onOther}>{t("Choose other files")}</Button>
       ) : stale ? (
         <Button variant="primary" disabled={pending} onClick={onPreviewAgain}>{t("Preview again")}</Button>
       ) : (
-        <Button variant="primary" disabled={!ready || pending} aria-busy={importing || undefined} onClick={onImport}>
-          {importing ? t("Importing…") : importLabel(data)}
+        <Button variant="primary" disabled={!ready || pending} aria-busy={importing || undefined} aria-label={data ? importLabel(data) : undefined} onClick={onImport}>
+          {t("Import")}
         </Button>
       )}
     </>
@@ -606,8 +616,8 @@ function DoneFooter({
   return (
     <>
       {result ? (
-        <Button variant="ghost" disabled={undoing} onClick={() => onUndo(result)}>
-          {undoing ? t("Undoing…") : t("Undo")}
+        <Button variant="ghost" disabled={undoing} aria-busy={undoing || undefined} onClick={() => onUndo(result)}>
+          {t("Undo")}
         </Button>
       ) : null}
       <Button variant="primary" disabled={undoing} onClick={onDone}>{t("Done")}</Button>
@@ -628,14 +638,14 @@ function FooterStart({ stage, data, disabled, onOther }: { stage: Stage; data: P
 }
 
 function DepotChoice({
-  data,
+  depotId,
   name,
   nameError,
   disabled,
   onDepot,
   onName,
 }: {
-  data: PortfolioImportPreview
+  depotId: number | null
   name: string
   nameError: string | null
   disabled: boolean
@@ -643,11 +653,11 @@ function DepotChoice({
   onName: (name: string) => void
 }) {
   const depots = useDepots()
-  const shown = (depots.data ?? []).filter((depot) => !depot.archived_at || depot.id === data.depot.account_id)
+  const shown = (depots.data ?? []).filter((depot) => !depot.archived_at || depot.id === depotId)
   return (
     <FieldGrid narrow>
       <Field label={t("Depot")}>
-        <Select value={data.depot.account_id ?? NEW_DEPOT} disabled={disabled} onChange={(event) => onDepot(event.target.value)}>
+        <Select value={depotId ?? NEW_DEPOT} disabled={disabled} onChange={(event) => onDepot(event.target.value)}>
           {shown.map((depot) => (
             <option key={depot.id} value={depot.id}>
               {depotName(shown, depot.id)}
@@ -656,7 +666,7 @@ function DepotChoice({
           <option value={NEW_DEPOT}>{t("New depot")}</option>
         </Select>
       </Field>
-      {newDepot(data) ? (
+      {depotId === null ? (
         <Field label={t("Name")} error={nameError}>
           <TextField value={name} maxLength={120} disabled={disabled} onChange={(event) => onName(event.target.value)} />
         </Field>
@@ -682,6 +692,11 @@ function canImport(data: PortfolioImportPreview | undefined, name: string, typed
 function importLabel(data: PortfolioImportPreview): string {
   if (!newHoldings(data)) return t("Import {bookings}", { bookings: bookingsLabel(data.new_count) })
   return data.new_count ? t("Import holdings and {bookings}", { bookings: bookingsLabel(data.new_count) }) : t("Import holdings")
+}
+
+function chosenDepot(choice: Choice, data: PortfolioImportPreview): number | null {
+  if ("accountId" in choice) return choice.accountId
+  return "newName" in choice ? null : data.depot.account_id
 }
 
 const newDepot = (data: PortfolioImportPreview | undefined) => data !== undefined && data.depot.account_id === null

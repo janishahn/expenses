@@ -90,15 +90,6 @@ export default function AutoCategorizationSettings({
           onCheckedChange={(checked) => save.mutate({ enabled: checked, threshold: settings.threshold })}
         />
       </SettingRow>
-      {settings.enabled ? (
-        <SettingRow
-          label={
-            <span role="status">
-              <TrainingStatus settings={settings} />
-            </span>
-          }
-        />
-      ) : null}
       <SettingRow label={<label htmlFor="auto-categorization-threshold">{t("Minimum confidence")}</label>}>
         <TextField
           id="auto-categorization-threshold"
@@ -127,6 +118,15 @@ export default function AutoCategorizationSettings({
       {invalid ? <SettingRow label={<FieldError>{t("Enter a whole number from 0 to 100.")}</FieldError>} /> : null}
       {save.error ? (
         <SettingRow label={<FieldError>{getApiErrorMessage(save.error, t("Unable to save automatic categorization."))}</FieldError>} />
+      ) : null}
+      {settings.enabled ? (
+        <SettingRow
+          label={
+            <span role="status">
+              <TrainingStatus settings={settings} />
+            </span>
+          }
+        />
       ) : null}
     </Sheet>
   )

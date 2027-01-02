@@ -83,29 +83,30 @@ struct SignInView: View {
 
             VStack(alignment: .leading, spacing: Spacing.l) {
                 AuthCard {
-                    TextField("Server address", text: $server)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.go)
-                        .onSubmit { Task { await connect() } }
-                        .authFieldRow(.server, focus: $focusedField)
-                    if model.status == nil {
-                        if statusCheckFailed {
-                            HStack {
-                                Text("Can't reach this server")
-                                    .foregroundStyle(ExpensesTheme.expense(for: scheme))
-                                Spacer()
-                                Button("Retry") {
-                                    Task { await connect() }
+                    HStack(spacing: 0) {
+                        TextField("Server address", text: $server)
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.go)
+                            .onSubmit { Task { await connect() } }
+                            .authFieldRow(.server, focus: $focusedField)
+                        if model.status == nil {
+                            Group {
+                                if statusCheckFailed {
+                                    Button {
+                                        Task { await connect() }
+                                    } label: {
+                                        Label("Retry", systemImage: "arrow.clockwise")
+                                            .expandedTouchArea()
+                                    }
+                                    .labelStyle(.iconOnly)
+                                } else {
+                                    ProgressView()
                                 }
                             }
-                            .authRow()
-                        } else {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .authRow()
+                            .padding(.trailing, Spacing.l)
                         }
                     }
                 }
@@ -149,11 +150,10 @@ struct SignInView: View {
                         }
                     }
 
-                    if model.status != nil, let error = model.lastError {
-                        Text(error.message)
-                            .foregroundStyle(ExpensesTheme.expense(for: scheme))
-                            .padding(.horizontal, Spacing.l)
-                    }
+                    Text(errorMessage ?? " ")
+                        .foregroundStyle(ExpensesTheme.expense(for: scheme))
+                        .padding(.horizontal, Spacing.l)
+                        .accessibilityHidden(errorMessage == nil)
                 }
             }
         } actions: {
@@ -162,12 +162,16 @@ struct SignInView: View {
             }
             .disabled(!canSubmit)
 
-            if mode != .setup && model.status?.signupAllowed == true {
+            if mode != .setup {
+                let available = model.status?.signupAllowed == true
                 AuthTextButton {
                     createsAccount.toggle()
                 } label: {
                     Text(createsAccount ? AppLanguage.text("Sign In Instead") : AppLanguage.text("Create Account"))
                 }
+                .opacity(available ? 1 : 0)
+                .disabled(!available)
+                .accessibilityHidden(!available)
             }
         }
         .onAppear {
@@ -182,6 +186,13 @@ struct SignInView: View {
                 await model.refreshStatus()
             }
         }
+    }
+
+    private var errorMessage: String? {
+        if model.status == nil {
+            return statusCheckFailed ? AppLanguage.text("Can't reach this server") : nil
+        }
+        return model.lastError?.message
     }
 
     private var trimmedSetupToken: String {

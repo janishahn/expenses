@@ -137,9 +137,12 @@ struct CategorizationSettingsView: View {
                         .foregroundStyle(ExpensesTheme.expense(for: scheme))
                 }
             case .untrained:
-                // ast-grep-ignore: ios-title-case
-                Label("Waiting for the first training", systemImage: "hourglass")
-                    .foregroundStyle(.secondary)
+                Label {
+                    facts(AppLanguage.text("Waiting for the first training"))
+                } icon: {
+                    Image(systemName: "hourglass")
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .labelStyle(FirstLineLabelStyle())
@@ -152,6 +155,10 @@ struct CategorizationSettingsView: View {
             ForEach(lines.compactMap { $0 }, id: \.self) { line in
                 Text(line)
                     .foregroundStyle(.secondary)
+            }
+            if lines.isEmpty {
+                Text(" ")
+                    .accessibilityHidden(true)
             }
         }
     }

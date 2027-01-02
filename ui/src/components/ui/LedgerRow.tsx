@@ -307,8 +307,8 @@ export function AmountCell({ children }: { children: ReactNode }) {
   return <span className={s.amt}>{children}</span>
 }
 
-export function ListFooter({ children }: { children: ReactNode }) {
-  return <div className={s.lfoot}>{children}</div>
+export function ListFooter({ paged = false, children }: { paged?: boolean; children: ReactNode }) {
+  return <div className={clsx(s.lfoot, paged && s.lfootPaged)}>{children}</div>
 }
 
 const LEDGER_COLUMNS: Columns = {

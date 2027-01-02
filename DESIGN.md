@@ -212,6 +212,8 @@ These tokens, the money colors, and number formatting are shared with iOS.
   total on the right ("Monthly 1.251 of 1.610 €", "Expenses 1.460,61 € per
   month"). Column labels appear in a band only when values would be ambiguous
   without them.
+- A list that scrolls by itself and is split into pages keeps its footer at the
+  bottom edge on desktop, so Next stays under the pointer.
 - Short removable lists inside a peek or card (snapshots, adjustments, tag
   chips) show a ✕ on row hover instead of a menu.
 
@@ -279,7 +281,7 @@ then chips for the remaining properties; a set chip shows its value with the
 one muted line below the chips. The footer holds Cancel and the ink create
 button named for the record ("Add transaction", "Add budget"). A failed
 create outlines each invalid field, and the footer shows the first error
-beside the buttons.
+beside the buttons, or above them on mobile. Errors never move the buttons.
 
 Closing a create dialog or the booking dialog discards the entry at once,
 without a question.
@@ -485,7 +487,8 @@ figures never shrink below 16px.
   Forecast. Scenario chart, impact table (its first month column also holds
   the rest of this month: "Dec–Jan"), and an Adjustments card with an Add
   menu, a 340px column beside the others that moves below them when the page
-  is under 1100px wide. The adjustments last for the browser tab.
+  is under 1100px wide; on mobile it sits between the chart and the impact
+  table. The adjustments last for the browser tab.
 - **Insights.** One view. View row: the period control, a Spread durables toggle that counts each durable's cost per day of its life, and Filter; on mobile the toggle is a switch in Filter. Then a strip (Income, Spent with its average per full month, Saved with its share of income,
   Recurring with its share of spending), then Income and expenses beside the
   Recurring split. The strip and Income and expenses follow the period and
@@ -730,8 +733,8 @@ figures never shrink below 16px.
   right; Notes across), so the header action sits above content. Below 720px
   the groups stack in that source order. Every choice applies at once,
   including the date range once both dates make one. A missing choice shows
-  under its group after Generate; the top of the card holds a generated file
-  as a row, and server errors. On mobile each option keeps its label left and its
+  under its group after Generate; a generated file is a row under Notes, and
+  a server error is a toast. On mobile each option keeps its label left and its
   control right, and Sections list one per row.
 - **Uncategorized.** Category suggestions come only from local automatic
   categorization and appear only while it is on; there are no LLM suggestions.
@@ -929,13 +932,21 @@ decorative exceptions.
 | Hover, list navigation, page navigation, drill-in | None |
 | Menus and popovers | 150–180ms opacity and scale from 0.97, from the trigger, `cubic-bezier(0.23, 1, 0.32, 1)`; exit faster than enter |
 | Tooltips | Delay the first one; later ones open instantly |
+| Dialogs, receipt viewer | 180ms opacity and scale from 0.97 with the scrim, `cubic-bezier(0.23, 1, 0.32, 1)`; exit 120ms |
+| Toast | Rises 8px in 220ms; a message that replaces another fades in (150ms); leaves without motion |
 | Peek, mobile bulk bar | None; the peek opens many times a day, and the mobile bulk bar swaps with the tab bar |
 | Sheets, desktop bulk bar | 200–260ms (bulk bar 220ms), `cubic-bezier(0.32, 0.72, 0, 1)`; sheets dismiss on a flick and can be caught mid-motion |
 | Charts | Hover dimming 120ms; nothing on load or range change |
-| Press | `scale(0.98)` |
+| Press | `scale(0.98)` in 120ms, with the hover tone on touch too |
+| Switch thumb, sidebar caret | 120ms |
+| Reordered rows | The neighbours move aside in 200ms; the dropped row stays where it lands |
+| Slow save or period change | After 150ms, what waits fades to half strength in 150ms |
 | 404 calendar | Cells fill in week by week once (about 2s, opacity and scale from 0.3); a few light cells then fade in and out slowly |
 | Server receipt | Feeds up from the slot in line steps once (about 1.3s); each dot fades and scales in; on an answer, feeds out, tears off with a slight tilt, and fades |
-| Assistant | A sent question rises 6px into place (200ms); streamed answer words fade in (240ms); the activity label rises 6px in (220ms) as the old one leaves upward (150ms); while the Assistant works, a highlight sweeps the label (1.8s, linear); the step list and a reasoning summary fade in as they open (200ms) while the caret turns (160ms), and steps that arrive while the list is open rise in; send and stop cross-fade and scale (160ms); the scroll-to-latest button fades in (150ms); a change card rises 6px and settles from 98.5% scale (260ms), its outcome fades in, and a dismissed or failed card's rows dim (200ms). Opened chats appear without motion |
+| Assistant | The Reply button fades in (150ms). A sent question rises 6px into place (200ms); streamed answer words fade in (240ms); the activity label rises 6px in (220ms) as the old one leaves upward (150ms); while the Assistant works, a highlight sweeps the label (1.8s, linear); the step list and a reasoning summary fade in as they open (200ms) while the caret turns (160ms), and steps that arrive while the list is open rise in; send and stop cross-fade and scale (160ms); the scroll-to-latest button fades in (150ms); a change card rises 6px and settles from 98.5% scale (260ms), its outcome fades in, and a dismissed or failed card's rows dim (200ms). Opened chats appear without motion |
+
+A closing menu, sheet, or dialog takes no more presses and passes none to the
+page behind it.
 
 Animate only `transform` and `opacity`; the Assistant's working highlight moves
 its background instead. Under reduced motion, keep opacity changes and drop

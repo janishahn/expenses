@@ -114,6 +114,7 @@ struct AssistantQuote: View {
 
 struct QuotableText: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.displayScale) private var displayScale
     let text: AttributedString
     var style: UIFont.TextStyle = .body
     var semibold = false
@@ -124,8 +125,11 @@ struct QuotableText: View {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
         let base = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
         let font = face?(base.pointSize) ?? (semibold ? Self.font(base, adding: .traitBold) : base)
+        let onlyCode = text.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.code) == true }
+        let trailingLeading = onlyCode ? 0 : (max(0, font.leading) * displayScale).rounded(.down) / displayScale
         SelectableText(text: Self.attributed(text, font: font, color: secondary ? .secondaryLabel : .label))
             .alignmentGuide(.firstTextBaseline) { _ in font.ascender }
+            .padding(.bottom, -trailingLeading)
     }
 
     private static func font(_ font: UIFont, adding traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
@@ -187,7 +191,8 @@ private struct SelectableText: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         let width = proposal.width.map { max($0, 1) } ?? .greatestFiniteMagnitude
         let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: min(size.width.rounded(.up), width), height: size.height.rounded(.up))
+        let scale = context.environment.displayScale
+        return CGSize(width: min(size.width.rounded(.up), width), height: (size.height * scale).rounded(.up) / scale)
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {

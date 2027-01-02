@@ -175,6 +175,7 @@ function MaintenanceSection() {
   const rebuild = useMutation({
     mutationFn: () => apiFetch("/api/admin/rebuild-rollups", { method: "POST" }),
     onSuccess: () => showToast({ message: t("Monthly totals rebuilt.") }),
+    onError: (error) => showToast({ message: getApiErrorMessage(error, t("Unable to rebuild monthly totals.")) }),
   })
   const catchUp = useMutation({
     mutationFn: () => apiFetch<RecurringCatchUpResult>("/api/admin/recurring-catch-up", { method: "POST" }),
@@ -193,13 +194,9 @@ function MaintenanceSection() {
             : t("Catch-up ran. No updates needed."),
       })
     },
+    onError: (error) => showToast({ message: getApiErrorMessage(error, t("Catch-up failed.")) }),
   })
   const count = preview.data?.count
-  const error = rebuild.error
-    ? getApiErrorMessage(rebuild.error, t("Unable to rebuild monthly totals."))
-    : catchUp.error
-      ? getApiErrorMessage(catchUp.error, t("Catch-up failed."))
-      : null
 
   return (
     <>
@@ -216,10 +213,7 @@ function MaintenanceSection() {
             disabled={rebuild.isPending}
             aria-busy={rebuild.isPending || undefined}
             onClick={async () => {
-              if (await confirmDialog({ title: t("Rebuild monthly totals now?"), confirmLabel: t("Rebuild"), tone: "primary" })) {
-                catchUp.reset()
-                rebuild.mutate()
-              }
+              if (await confirmDialog({ title: t("Rebuild monthly totals now?"), confirmLabel: t("Rebuild"), tone: "primary" })) rebuild.mutate()
             }}
           >{t("Rebuild")}</Button>
         </SettingRow>
@@ -228,19 +222,15 @@ function MaintenanceSection() {
             variant="quiet"
             disabled={catchUp.isPending}
             aria-busy={catchUp.isPending || undefined}
-            onClick={() => {
-              rebuild.reset()
-              catchUp.mutate()
-            }}
+            onClick={() => catchUp.mutate()}
           >{t("Run")}</Button>
         </SettingRow>
         <SettingRow label={t("Legacy SQLite import")}>
           <LinkButton variant="quiet" to="/admin/import" aria-label={t("Open legacy SQLite import")}>{t("Open")}<ArrowRightIcon aria-hidden="true" />
           </LinkButton>
         </SettingRow>
-        {error ? <SettingRow label={<FieldError>{error}</FieldError>} /> : null}
       </Sheet>
-      <Sheet title={t("Purge deleted transactions")} body="flush">
+      <Sheet title={t("Purge deleted transactions")} meta={validDays ? count : undefined} body="flush">
         <SettingRow
           label={<label htmlFor="purge-days">{t("Older than")}</label>}
         >
@@ -259,6 +249,8 @@ function MaintenanceSection() {
           <Button
             variant="danger"
             disabled={!validDays || !count || purge.isPending}
+            aria-busy={purge.isPending || undefined}
+            aria-label={validDays && count ? (count === 1 ? t("Purge {count} transaction", { count }) : t("Purge {count} transactions", { count })) : undefined}
             onClick={async () => {
               if (!count) return
               const confirmed = await confirmDialog({
@@ -271,9 +263,7 @@ function MaintenanceSection() {
               })
               if (confirmed) purge.mutate(Number(days))
             }}
-          >
-            {validDays && count ? (count === 1 ? t("Purge {count} transaction", { count }) : t("Purge {count} transactions", { count })) : validDays && count === 0 ? t("Nothing to purge") : t("Purge")}
-          </Button>
+          >{t("Purge")}</Button>
         </SettingRow>
         {!validDays ? <SettingRow label={<FieldError>{t("Enter a whole number of days, at least 1.")}</FieldError>} /> : null}
         {purge.error ? (

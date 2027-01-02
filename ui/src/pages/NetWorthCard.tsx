@@ -6,7 +6,7 @@ import { formatAmountTick, formatShortDate } from "../app/format"
 import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
-import { LineChart } from "../components/ui/Charts"
+import { ChartLoading, LineChart } from "../components/ui/Charts"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { MenuItem, MenuLink, MenuSeparator } from "../components/ui/Menu"
 import { dayAxis, thinned } from "./portfolio-ranges"
@@ -18,7 +18,7 @@ const LINES = [
 ] as const
 
 export function NetWorthCard({ onHide }: { onHide: () => void }) {
-  const isDesktop = useIsDesktop()
+  const height = useIsDesktop() ? 180 : 140
   const netWorth = useQuery({
     queryKey: [...PORTFOLIO_KEY, "net-worth"],
     queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
@@ -48,7 +48,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
         </>
       }
       legend={LINES.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
-      empty={netWorth.isLoading ? t("Loading…") : netWorth.isError ? t("Net worth is unavailable") : undefined}
+      empty={netWorth.isError ? t("Net worth is unavailable") : undefined}
       table={() => (
         <ChartTable
           label={t("Net worth")}
@@ -60,12 +60,12 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
         />
       )}
     >
-      {(focus) => (
+      {(focus) => netWorth.isLoading ? <ChartLoading height={height} /> : (
         <LineChart
           formatY={formatAmountTick}
           labels={axis.labels}
           ticks={axis.ticks}
-          height={isDesktop ? 180 : 140}
+          height={height}
           focus={focus}
           series={LINES.map((line) => ({ key: line.key, values: points.map((_, index) => value(line.key, index)), color: line.color }))}
           tooltip={(index) => (

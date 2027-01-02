@@ -425,9 +425,10 @@ export function ImportStatementDialog({
               variant="primary"
               disabled={!data || !file || pending || data.new_count === 0}
               aria-busy={commit.isPending || undefined}
+              aria-label={data ? (data.new_count === 1 ? t("Import {count} row", { count: data.new_count }) : t("Import {count} rows", { count: data.new_count })) : undefined}
               onClick={() => file && commit.mutate(file)}
             >
-              {data ? (data.new_count === 1 ? t("Import {count} row", { count: data.new_count }) : t("Import {count} rows", { count: data.new_count })) : t("Import")}
+              {t("Import")}
             </Button>
           )}
         </>

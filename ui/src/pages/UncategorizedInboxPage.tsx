@@ -84,8 +84,8 @@ function countLabel(count: number): string {
   return (count === 1 ? t("{count} transaction", { count }) : t("{count} transactions", { count }))
 }
 
-function isQueueEmpty(settled: InboxResponse | undefined, searchQuery: string): boolean {
-  return settled !== undefined && settled.total === 0 && !settled.filters.query && settled.period.slug === "all" && !searchQuery
+function isQueueEmpty(data: InboxResponse | undefined, isPlaceholderData: boolean, searchQuery: string): boolean {
+  return data !== undefined && !isPlaceholderData && data.total === 0 && !data.filters.query && data.period.slug === "all" && !searchQuery
 }
 
 function pastLastPage(data: InboxResponse, isPlaceholderData: boolean): boolean {
@@ -96,17 +96,26 @@ function pathWithSearch(pathname: string, search: URLSearchParams): string {
   return `${pathname}${search.toString() ? `?${search.toString()}` : ""}`
 }
 
+function InboxActions({ disabled = false, onSelectMode }: { disabled?: boolean; onSelectMode?: () => void }) {
+  const isDesktop = useIsDesktop()
+  return isDesktop ? null : (
+    <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} disabled={disabled} />}>
+      <MenuItem icon={CheckSquareIcon} onSelect={onSelectMode}>{t("Select")}</MenuItem>
+    </Menu>
+  )
+}
+
 function InboxViewRow({
   period,
   loading,
-  showSearch,
+  searchDisabled,
   search,
   onPeriod,
   onSearch,
 }: {
   period: PeriodSelection
   loading: boolean
-  showSearch: boolean
+  searchDisabled: boolean
   search: string
   onPeriod: (next: PeriodSelection) => void
   onSearch: (value: string) => void
@@ -114,17 +123,16 @@ function InboxViewRow({
   return (
     <ViewRow>
       <PeriodControl value={period} onChange={onPeriod} loading={loading} />
-      {showSearch ? (
-        <TextField
-          type="search"
-          icon={MagnifyingGlassIcon}
-          aria-label={t("Search uncategorized transactions")}
-          placeholder={t("Search")}
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-          onClear={() => onSearch("")}
-        />
-      ) : null}
+      <TextField
+        type="search"
+        icon={MagnifyingGlassIcon}
+        aria-label={t("Search uncategorized transactions")}
+        placeholder={t("Search")}
+        disabled={searchDisabled}
+        value={search}
+        onChange={(event) => onSearch(event.target.value)}
+        onClear={() => onSearch("")}
+      />
     </ViewRow>
   )
 }
@@ -169,7 +177,7 @@ function InboxPager({
 }) {
   const first = (page - 1) * limit + 1
   return (
-    <ListFooter>
+    <ListFooter paged={page > 1 || hasMore}>
       {page > 1 || hasMore ? (
         <>
           {first}–{first + count - 1} {t("of")} {total}
@@ -412,20 +420,20 @@ function UncategorizedInboxPage() {
     setSearchDraft(value)
     updateList({ q: value || null }, true)
   }
-  const queueEmpty = isQueueEmpty(settled, searchQuery)
+  const queueEmpty = isQueueEmpty(data, isPlaceholderData, searchQuery)
   const parents = [{ label: t("Transactions"), to: "/transactions" }]
   const viewRow = (
     <InboxViewRow
       period={period}
       loading={isPlaceholderData}
-      showSearch={!queueEmpty}
+      searchDisabled={queueEmpty}
       search={searchDraft ?? searchQuery}
       onPeriod={setPeriod}
       onSearch={setSearch}
     />
   )
   const loadingPanel = (
-    <Panel title={t("Uncategorized")} parents={parents} viewRow={viewRow}>
+    <Panel title={t("Uncategorized")} parents={parents} actions={<InboxActions disabled />} viewRow={viewRow}>
       <LoadingBody label={t("Loading uncategorized transactions…")} />
     </Panel>
   )
@@ -433,7 +441,7 @@ function UncategorizedInboxPage() {
   if (isLoading || autoCategorization.isLoading) return loadingPanel
   if (error || !data) {
     return (
-      <Panel title={t("Uncategorized")} parents={parents} viewRow={viewRow}>
+      <Panel title={t("Uncategorized")} parents={parents} actions={<InboxActions disabled />} viewRow={viewRow}>
         <ErrorBody message={t("Unable to load uncategorized transactions.")} />
       </Panel>
     )
@@ -683,13 +691,7 @@ function UncategorizedInboxPage() {
       parents={parents}
       peekOpen={peekId !== null}
       layout="fill"
-      actions={
-        isDesktop ? null : (
-          <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
-            <MenuItem icon={CheckSquareIcon} onSelect={() => setSelectMode(true)}>{t("Select")}</MenuItem>
-          </Menu>
-        )
-      }
+      actions={<InboxActions onSelectMode={() => setSelectMode(true)} />}
       viewRow={viewRow}
     >
       <PeekLayout

@@ -39,10 +39,10 @@ function focusReturnTarget() {
 
 const FooterErrors = createContext<HTMLElement | null | undefined>(undefined)
 
-export function ErrorText({ id, children }: { id?: string; children: ReactNode }) {
+export function ErrorText({ id, form = false, children }: { id?: string; form?: boolean; children: ReactNode }) {
   const slot = useContext(FooterErrors)
   const text = (
-    <span id={id} role="alert" className={s.errText}>
+    <span id={id} role="alert" data-form={form ? "" : undefined} className={s.errText}>
       {children}
     </span>
   )
@@ -81,6 +81,7 @@ export function Dialog({
         <DialogPrimitive.Overlay ref={overlayRef} className={s.scrim} />
         <DialogPrimitive.Content
           ref={dragRef}
+          onClickCapture={beforeClose}
           {...(warning ? {} : { "aria-describedby": undefined })}
           className={clsx(s.floatLayer, s.dialog, sizeClass[size])}
           onCloseAutoFocus={(event) => {

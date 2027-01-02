@@ -142,9 +142,5 @@ export function FieldPair({ children }: { children: ReactNode }) {
 }
 
 export function FieldError({ children }: { children: ReactNode }) {
-  return (
-    <span role="alert" className={s.errText}>
-      {children}
-    </span>
-  )
+  return <ErrorText form>{children}</ErrorText>
 }

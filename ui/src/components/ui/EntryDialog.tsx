@@ -11,6 +11,7 @@ export function EntryDialog({
   title,
   direction,
   templates,
+  suggestions,
   submitLabel,
   onSubmit,
   pending = false,
@@ -23,6 +24,7 @@ export function EntryDialog({
   title: string
   direction?: ReactNode
   templates?: ReactNode
+  suggestions?: ReactNode
   submitLabel: string
   onSubmit: () => void
   pending?: boolean
@@ -55,10 +57,15 @@ export function EntryDialog({
     >
       <form id={formId} noValidate onSubmit={submit}>
         <fieldset className={s.entryFields} disabled={pending}>
-          {templates !== undefined ? <div className={s.tplRow}>{templates}</div> : null}
+          {templates !== undefined || suggestions !== undefined ? (
+            <div className={s.tplStack}>
+              <div className={s.tplRow} data-hidden={suggestions ? "" : undefined}>{templates}</div>
+              {suggestions ? <div className={s.tplRow}>{suggestions}</div> : null}
+            </div>
+          ) : null}
           {children}
         </fieldset>
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {error ? <ErrorText form>{error}</ErrorText> : null}
       </form>
     </Dialog>
   )

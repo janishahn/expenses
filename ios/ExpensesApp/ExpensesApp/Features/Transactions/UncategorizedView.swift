@@ -20,7 +20,7 @@ struct UncategorizedView: View {
                 if response.items.isEmpty {
                     emptyState
                 } else {
-                    ForEach(dayRuns(response.items, day: \.transaction.date), id: \.rows[0].id) { run in
+                    ForEach(dayRuns(response.items, day: \.transaction.date), id: \.date) { run in
                         Section(AppFormatters.bookingDay(run.date)) {
                             ForEach(run.rows) { row in
                                 NavigationLink {

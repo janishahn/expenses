@@ -160,9 +160,9 @@ export function TagMergeDialog({
       invalidate={["tags", "tag", "transactions", "rules", "insights", "dashboard"]}
       renderCounts={(counts) => (
         <>
-          <Property label={t("Transactions")}>{counts.transaction_links ?? 0}</Property>
-          <Property label={t("Budget rules")} empty={!counts.budget_exclude_rules}>
-            {counts.budget_exclude_rules ?? 0}
+          <Property label={t("Transactions")} empty={!counts}>{counts ? (counts.transaction_links ?? 0) : "–"}</Property>
+          <Property label={t("Budget rules")} empty={!counts?.budget_exclude_rules}>
+            {counts ? (counts.budget_exclude_rules ?? 0) : "–"}
           </Property>
         </>
       )}

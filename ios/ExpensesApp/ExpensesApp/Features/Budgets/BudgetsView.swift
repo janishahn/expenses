@@ -68,6 +68,7 @@ extension BudgetsResponse {
 struct BudgetsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     @Binding var month: CalendarMonth
     @State private var comparing = false
     @State private var showsInactive = false
@@ -85,8 +86,9 @@ struct BudgetsView: View {
 
     var body: some View {
         List {
-            if let budgets = shownBudgets {
+            if let budgets = listedBudgets {
                 content(budgets)
+                    .disabled(budgets.budgetMonth != month)
             } else if model.showsBudgetsLoadFailed {
                 UnavailableStateSection(
                     title: AppLanguage.text("Couldn't load budgets"),
@@ -103,7 +105,7 @@ struct BudgetsView: View {
             await model.loadBudgets(month: month.value)
         }
         .navigationTitle("Budgets")
-        .navigationSubtitle(month.title)
+        .navigationSubtitle((listedBudgets?.budgetMonth ?? month).title)
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -181,6 +183,10 @@ struct BudgetsView: View {
 
     private var shownBudgets: BudgetsResponse? {
         model.budgets.flatMap { $0.budgetMonth == month ? $0 : nil }
+    }
+
+    private var listedBudgets: BudgetsResponse? {
+        shownBudgets ?? (model.showsBudgetsLoadFailed ? nil : model.budgets)
     }
 
     private var paceRequest: PaceRequest? {
@@ -357,9 +363,10 @@ struct BudgetsView: View {
         }
         .opacity(0.75)
         .swipeActions(edge: .trailing) {
-            Button("Remove", role: .destructive) {
+            Button("Remove", systemImage: "trash") {
                 removing = template
             }
+            .tint(ExpensesTheme.expense(for: scheme))
         }
     }
 

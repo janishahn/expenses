@@ -6,6 +6,7 @@ struct ImportExportView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var exporting: Export?
+    @State private var lastExport: Export?
     @State private var exportedFile: URL?
     @State private var exportError: String?
     @State private var savedExport: String?
@@ -29,17 +30,6 @@ struct ImportExportView: View {
             Section("Export") {
                 exportButton(AppLanguage.text("Transactions as CSV"), systemImage: "tablecells", export: .csv)
                 exportButton(AppLanguage.text("Portable archive"), systemImage: "archivebox", export: .archive)
-                if let exportError {
-                    FieldError(exportError)
-                }
-                if let savedExport {
-                    Label {
-                        Text("Saved \(savedExport)")
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
-                            .foregroundStyle(ExpensesTheme.income(for: scheme))
-                    }
-                }
             }
             .expensesRowBackground()
 
@@ -129,6 +119,7 @@ struct ImportExportView: View {
                 importError = error.localizedDescription
             }
         }
+        .failureAlert(AppLanguage.text("Couldn't complete the action"), message: $exportError)
         .fileMover(
             isPresented: Binding(get: { exportedFile != nil }, set: { if !$0 { exportedFile = nil } }),
             file: exportedFile
@@ -156,6 +147,10 @@ struct ImportExportView: View {
                 Spacer()
                 if exporting == export {
                     ProgressView()
+                } else if lastExport == export, let savedExport {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(ExpensesTheme.income(for: scheme))
+                        .accessibilityLabel("Saved \(savedExport)")
                 }
             }
         }
@@ -166,6 +161,7 @@ struct ImportExportView: View {
         exportError = nil
         savedExport = nil
         exporting = export
+        lastExport = export
         defer { exporting = nil }
         switch export {
         case .csv:

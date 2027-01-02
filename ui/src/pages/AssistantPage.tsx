@@ -606,10 +606,10 @@ function Conversation({
         placeholder={t("Ask anything")}
         onScrollToLatest={showScrollToBottom ? () => threadRef.current?.scrollToLatest() : undefined}
         images={
-          capabilities.data?.images
+          capabilities.data?.images !== false
             ? {
                 sources: attachments.map((image) => image.src),
-                full: attachments.length >= MAX_IMAGES,
+                disabled: !capabilities.data || attachments.length >= MAX_IMAGES,
                 onAdd: addImages,
                 onRemove: (index) => {
                   objectUrls.revoke(attachments[index].src)
