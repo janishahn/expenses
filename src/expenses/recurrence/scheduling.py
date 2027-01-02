@@ -70,6 +70,12 @@ class SchedulerManager:
                     deleted_chats=deleted,
                 )
 
+    def _refresh_query_statistics(self) -> None:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA analysis_limit=400")
+            connection.exec_driver_sql("ANALYZE")
+        engine.dispose()
+
     def start(self) -> None:
         try:
             self._run_job("startup")
@@ -153,6 +159,15 @@ class SchedulerManager:
             misfire_grace_time=3600,
         )
 
+        self.scheduler.add_job(
+            self._refresh_query_statistics,
+            CronTrigger(hour=4, minute=40),
+            id="query_statistics_daily",
+            replace_existing=True,
+            next_run_time=datetime.now(self.scheduler.timezone),
+            misfire_grace_time=3600,
+        )
+
         trigger = IntervalTrigger(hours=1)
         self.scheduler.add_job(
             self._run_job,
@@ -172,6 +187,7 @@ class SchedulerManager:
             llm_trace_prune_trigger="04:10",
             assistant_chat_prune_trigger="04:20",
             receipt_nightly_trigger="04:30",
+            query_statistics_trigger="04:40",
             market_daily_sync_trigger="mon-fri 18:05, 22:35 Europe/Berlin",
             safety_net_hours=1,
         )

@@ -212,8 +212,8 @@ class TransactionService:
             select(Transaction)
             .options(
                 joinedload(Transaction.category),
-                joinedload(Transaction.tags),
-                joinedload(Transaction.attachments),
+                selectinload(Transaction.tags),
+                selectinload(Transaction.attachments),
             )
             .where(
                 Transaction.user_id == self.user_id, Transaction.id == transaction_id

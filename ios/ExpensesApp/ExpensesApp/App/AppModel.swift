@@ -321,8 +321,10 @@ final class AppModel {
             return
         }
         await runRequest {
-            settings = try await apiClient.settings(token: token)
-            mobileSessions = try await apiClient.mobileSessions(token: token)
+            let client = apiClient
+            async let sessions = client.mobileSessions(token: token)
+            settings = try await client.settings(token: token)
+            mobileSessions = try await sessions
         }
     }
 
@@ -485,6 +487,7 @@ final class AppModel {
         let requestPeriod = dashboardPeriod
         let requestExcludedTagIDs = dashboardExcludedTagIDs
         let hadContent = dashboard != nil
+        let started = ContinuousClock.now
         if !hadContent {
             dashboardLoadState = .loading
         }
@@ -504,7 +507,7 @@ final class AppModel {
             guard loadID == dashboardLoadID else {
                 return
             }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent)
+            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent, since: started)
             guard loadID == dashboardLoadID else {
                 return
             }
@@ -582,6 +585,7 @@ final class AppModel {
         let loadID = transactionsLoadID
         let page = nextPage ? (transactions?.page ?? 0) + 1 : 1
         let hadContent = transactions != nil
+        let started = ContinuousClock.now
         let replacesRows = !nextPage && loadedTransactionQuery != query
         if !hadContent {
             transactionsLoadState = .loading
@@ -598,7 +602,7 @@ final class AppModel {
             guard loadID == transactionsLoadID else {
                 return
             }
-            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent)
+            await waitForInitialLoadTransitionIfNeeded(hadContent: hadContent, since: started)
             guard loadID == transactionsLoadID else {
                 return
             }
@@ -2341,11 +2345,11 @@ final class AppModel {
         }
     }
 
-    private func waitForInitialLoadTransitionIfNeeded(hadContent: Bool) async {
+    private func waitForInitialLoadTransitionIfNeeded(hadContent: Bool, since started: ContinuousClock.Instant) async {
         guard !hadContent else {
             return
         }
-        try? await Task.sleep(nanoseconds: 180_000_000)
+        try? await Task.sleep(until: started + .milliseconds(180))
     }
 
     private func reloadPrimaryData() async throws {
