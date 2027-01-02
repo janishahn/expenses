@@ -12161,16 +12161,6 @@
         }
       }
     },
-    "Saving…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird gespeichert…"
-          }
-        }
-      }
-    },
     "Scenario": {
       "localizations": {
         "de": {
