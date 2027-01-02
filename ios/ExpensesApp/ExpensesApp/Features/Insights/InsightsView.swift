@@ -43,7 +43,7 @@ struct InsightsView: View {
                     MetricsSection(data: data)
                     IncomeExpensesSection(series: data.series)
                     RecurringSection(split: split)
-                    MonthGridSection(selection: $gridKind, kind: shownGridKind, grid: grids[shownGridKind])
+                    MonthGridSection(selection: $gridKind, kind: shownGridKind, stale: staleGridKind == shownGridKind, grid: grids[shownGridKind])
                     DailySpendingSection(calendar: calendar, openTransactions: openTransactions)
                     BudgetHistorySection(history: budgetHistory, openBudgets: openBudgets)
                 }
@@ -535,6 +535,7 @@ private struct MonthGridSection: View {
     @Binding var selection: GridKind
 
     let kind: GridKind
+    let stale: Bool
     let grid: Result<InsightsMonthGridResponse, APIErrorInfo>?
 
     var body: some View {
@@ -548,7 +549,7 @@ private struct MonthGridSection: View {
             .labelsHidden()
 
             rows
-                .disabled(kind != selection)
+                .disabled(stale || kind != selection)
         }
         .listRowSeparator(.hidden)
         .expensesRowBackground()

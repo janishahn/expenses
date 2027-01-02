@@ -529,6 +529,7 @@ struct BookingSheet: View {
         guard case .edit(let booking) = request.mode else {
             return
         }
+        errors = [:]
         formError = nil
         pending = true
         defer { pending = false }

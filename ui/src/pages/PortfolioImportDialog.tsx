@@ -23,7 +23,7 @@ import { Amount } from "../components/ui/Amount"
 import { Button } from "../components/ui/Button"
 import { DayBand } from "../components/ui/DayBand"
 import { Dialog } from "../components/ui/Dialog"
-import { Status } from "../components/ui/EmptyState"
+import { Status, Waiting } from "../components/ui/EmptyState"
 import { FileDrop } from "../components/ui/FileDrop"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, CellControls, List, ListFooter, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
@@ -242,7 +242,7 @@ function ImportPreview({
   const count = (value: number) => (reading ? "–" : formatCount(value))
   const dates = data.rows.map((row) => row.occurred_on).sort()
   return (
-    <div aria-busy={reading || undefined}>
+    <Waiting active={reading}>
       <PropertyList>
         {data.depot.number_ending ? <Property label={t("Depot number")}>{data.depot.number_ending}</Property> : null}
         <Property label={t("Files")}>{filesLabel(files)}</Property>
@@ -302,7 +302,7 @@ function ImportPreview({
           ))}
         </List>
       ) : null}
-    </div>
+    </Waiting>
   )
 }
 

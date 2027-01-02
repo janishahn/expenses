@@ -1169,11 +1169,11 @@ final class AppModel {
         return deleted
     }
 
-    func loadTransactionDetail(id: Int) async {
+    func loadTransactionDetail(id: Int) async -> Bool {
         guard let token else {
-            return
+            return false
         }
-        await runRequest {
+        return await runRequestReturningSuccess {
             try await refreshTransactionDetail(id: id, token: token, replacingShown: true)
             reimbursementExpenseSearch = nil
         }

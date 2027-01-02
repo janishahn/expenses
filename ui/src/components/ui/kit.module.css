@@ -90,7 +90,7 @@
 .btn:not(.btnSmall):has(> svg:first-child) { padding-left: 9px; }
 .btn:active:not(:disabled), .ib:active:not(:disabled), .pill:active:not(:disabled), .pkBack:active { transform: scale(0.98); }
 .btn:disabled, .ib:disabled, .pill:disabled, .pillInner:disabled { opacity: 0.45; cursor: default; }
-.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+.btn[aria-busy="true"]:disabled { opacity: 0.5; cursor: progress; transition: transform 120ms var(--ease-out), opacity 150ms var(--ease-out) 150ms; }
 .btnPrimary { background: var(--primary-bg); color: var(--primary-fg); }
 .btnQuiet { background: var(--sheet); box-shadow: var(--edge); }
 .btnGhost { color: var(--ink-2); }
@@ -469,6 +469,7 @@
 .receiptDots span { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); animation: receiptDot 180ms var(--ease-out); }
 @keyframes receiptDot { from { opacity: 0; transform: scale(0.4); } }
 .receiptDetail { margin: 0 0 14px; color: var(--ink-3); }
+.waiting[aria-busy="true"] { opacity: 0.5; transition: opacity 150ms var(--ease-out) 150ms; }
 .skeleton { display: grid; gap: 16px; padding-top: 16px; }
 .skel { display: block; height: 12px; border-radius: 4px; background: var(--chip); }
 

@@ -23,6 +23,10 @@ export function EmptyState({
   )
 }
 
+export function Waiting({ active, children }: { active: boolean; children: ReactNode }) {
+  return <div aria-busy={active || undefined} className={s.waiting}>{children}</div>
+}
+
 export function Status({
   icon: IconComponent,
   tone = "neutral",

@@ -977,7 +977,7 @@ function ReconciliationPage() {
           <Menu label={t("More actions")} trigger={<IconButton icon={DotsThreeIcon} label={t("More actions")} />}>
             <MenuItem
               icon={EyeSlashIcon}
-              disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData}
+              disabled={!openTotal || pendingIds.size > 0 || rows.isPlaceholderData || openCount.isPlaceholderData}
               end={openTotal || undefined}
               onSelect={() => void ignoreRemaining()}
             >{t("Ignore remaining rows…")}</MenuItem>

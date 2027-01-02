@@ -669,7 +669,8 @@ struct TransactionDetailView: View {
 
     private func reload(discarding discarded: Set<Field> = []) async {
         loadFailed = false
-        if let kept, model.selectedTransaction?.id != transactionID {
+        let returning = kept != nil && model.selectedTransaction?.id != transactionID
+        if let kept, returning {
             displaced = modelDetail
             if !keptIsStale {
                 modelDetail = kept
@@ -679,7 +680,17 @@ struct TransactionDetailView: View {
         if let previous {
             fillDrafts(previous, keeping: Set(refused.keys).union(typing(over: previous).subtracting(discarded)))
         }
-        await model.loadTransactionDetail(id: transactionID)
+        let answered = await model.loadTransactionDetail(id: transactionID)
+        if returning, !answered, !Task.isCancelled {
+            commitTitle()
+            commitAmount()
+            commitNotes()
+            modelDetail = displaced
+            displaced = nil
+            kept = nil
+            loadFailed = true
+            return
+        }
         guard let transaction else {
             loadFailed = true
             return
