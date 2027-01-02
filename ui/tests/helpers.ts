@@ -329,6 +329,16 @@ export function isoDaysAgo(days: number): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
 }
 
+export function backdateTransaction(dataDir: string, id: number, date: string): void {
+  const script = [
+    "import sqlite3, sys",
+    "with sqlite3.connect(sys.argv[1]) as db:",
+    "    db.execute('UPDATE transactions SET date = ? WHERE id = ?', (sys.argv[3], int(sys.argv[2])))",
+  ].join("\n")
+  const stored = spawnSync("uv", ["run", "python", "-c", script, join(dataDir, "expenses.db"), String(id), date], { cwd: repoRoot, encoding: "utf8" })
+  expect(stored.status, stored.stderr).toBe(0)
+}
+
 export function seedHoldingsFile(
   dataDir: string,
   file: {

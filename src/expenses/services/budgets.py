@@ -95,7 +95,20 @@ class BudgetService:
             stmt = stmt.where(BudgetTemplate.frequency == frequency)
         return list(self.session.scalars(stmt).all())
 
+    @staticmethod
+    def _check_start(frequency: BudgetFrequency, starts_on: date) -> None:
+        if frequency == BudgetFrequency.monthly and starts_on.day != 1:
+            raise ValueError("Monthly budgets must start on the first of a month")
+        if frequency == BudgetFrequency.yearly and (
+            starts_on.month != 1 or starts_on.day != 1
+        ):
+            raise ValueError("Yearly budgets must start on January 1")
+
     def upsert_template(self, data: BudgetTemplateIn) -> BudgetTemplate:
+        self._check_start(data.frequency, data.starts_on)
+        if data.ends_on is not None and data.ends_on < data.starts_on:
+            raise ValueError("The end must not be before the start.")
+
         if data.category_id is not None:
             category = self.session.get(Category, data.category_id)
             if not category or category.user_id != self.user_id:
@@ -162,12 +175,7 @@ class BudgetService:
     def apply_template_from(
         self, data: BudgetTemplateApplyFromIn, *, commit: bool = True
     ) -> BudgetTemplate:
-        if data.frequency == BudgetFrequency.monthly and data.starts_on.day != 1:
-            raise ValueError("Monthly budgets must start on the first of a month")
-        if data.frequency == BudgetFrequency.yearly and (
-            data.starts_on.month != 1 or data.starts_on.day != 1
-        ):
-            raise ValueError("Yearly budgets must start on January 1")
+        self._check_start(data.frequency, data.starts_on)
 
         if data.category_id is not None:
             category = self.session.get(Category, data.category_id)
@@ -227,7 +235,15 @@ class BudgetService:
             )
 
             ends_on = active.ends_on if active else None
-            if next_template:
+            next_outlasts_active = next_template is not None and (
+                active is None
+                or next_template.ends_on is None
+                or (
+                    active.ends_on is not None
+                    and next_template.ends_on >= active.ends_on
+                )
+            )
+            if next_template and next_outlasts_active:
                 next_boundary = next_template.starts_on - timedelta(days=1)
                 if ends_on is None or ends_on > next_boundary:
                     ends_on = next_boundary

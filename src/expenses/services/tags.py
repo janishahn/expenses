@@ -107,7 +107,7 @@ class TagService:
             .execution_options(synchronize_session=False)
         )
 
-    def _replace_in_tag_name_lists(self, old_name: str, new_name: str | None) -> None:
+    def _replace_in_tag_name_lists(self, old_name: str, new_name: str | None) -> int:
         old_lower = old_name.lower()
 
         def replaced(raw: str) -> list[str] | None:
@@ -124,6 +124,20 @@ class TagService:
                     out.append(name)
             return out
 
+        rules_updated = 0
+        for rule in self.session.scalars(
+            select(Rule).where(Rule.user_id == self.user_id)
+        ):
+            try:
+                stored = json.loads(rule.add_tags_json or "[]")
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(stored, list):
+                continue
+            names = replaced(rule.add_tags_json or "[]")
+            if names is not None:
+                rule.add_tags_json = json.dumps(names)
+                rules_updated += 1
         for template in self.session.scalars(
             select(TransactionTemplate).where(
                 TransactionTemplate.user_id == self.user_id
@@ -156,6 +170,7 @@ class TagService:
                 suggestion.tags_json = json.dumps(
                     names, ensure_ascii=False, sort_keys=True, separators=(",", ":")
                 )
+        return rules_updated
 
     def resolve_typed(
         self, names: list[str], *, attached: list[Tag] | None = None
@@ -295,41 +310,7 @@ class TagService:
             .where(Rule.user_id == self.user_id, Rule.budget_exclude_tag_id == tag.id)
             .values(budget_exclude_tag_id=None)
         )
-        rules_add_tags_updated = 0
-        rules = self.session.scalars(
-            select(Rule).where(
-                Rule.user_id == self.user_id,
-                Rule.add_tags_json.is_not(None),
-            )
-        ).all()
-        tag_name_lower = tag.name.lower()
-        for rule in rules:
-            try:
-                tag_names = json.loads(rule.add_tags_json or "[]")
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(tag_names, list):
-                continue
-            next_tags: list[str] = []
-            seen_lower: set[str] = set()
-            changed = False
-            for raw_name in tag_names:
-                clean_name = str(raw_name).strip()
-                if not clean_name:
-                    changed = True
-                    continue
-                if clean_name.lower() == tag_name_lower:
-                    changed = True
-                    continue
-                if clean_name.lower() in seen_lower:
-                    changed = True
-                    continue
-                seen_lower.add(clean_name.lower())
-                next_tags.append(clean_name)
-            if changed:
-                rule.add_tags_json = json.dumps(next_tags)
-                rules_add_tags_updated += 1
-        self._replace_in_tag_name_lists(tag.name, None)
+        rules_add_tags_updated = self._replace_in_tag_name_lists(tag.name, None)
         tag_name = tag.name
         self.session.delete(tag)
         self.session.commit()
@@ -472,44 +453,9 @@ class TagService:
             )
         )
 
-        rules_add_tags_updated = 0
-        rules = self.session.scalars(
-            select(Rule).where(
-                Rule.user_id == self.user_id,
-                Rule.add_tags_json.is_not(None),
-            )
-        ).all()
-        source_name_lower = source.name.lower()
-        for rule in rules:
-            try:
-                tag_names = json.loads(rule.add_tags_json or "[]")
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(tag_names, list):
-                continue
-            next_tags: list[str] = []
-            seen_lower: set[str] = set()
-            changed = False
-            for raw_name in tag_names:
-                clean_name = str(raw_name).strip()
-                if not clean_name:
-                    continue
-                name_to_use = (
-                    target.name
-                    if clean_name.lower() == source_name_lower
-                    else clean_name
-                )
-                if name_to_use.lower() in seen_lower:
-                    changed = True
-                    continue
-                seen_lower.add(name_to_use.lower())
-                next_tags.append(name_to_use)
-                if name_to_use != clean_name:
-                    changed = True
-            if changed:
-                rule.add_tags_json = json.dumps(next_tags)
-                rules_add_tags_updated += 1
-        self._replace_in_tag_name_lists(source.name, target.name)
+        rules_add_tags_updated = self._replace_in_tag_name_lists(
+            source.name, target.name
+        )
 
         if (
             source.auto_attach_start_date is not None

@@ -161,6 +161,29 @@ def test_recurring_rule_update_allows_omitted_end_date(
     assert rule["end_date"] is None
 
 
+def test_recurring_rule_cannot_change_type_and_keep_its_category(
+    api_client: TestClient, csrf_headers: dict[str, str]
+) -> None:
+    expense_id = _create_category(api_client, csrf_headers, "Rent", "expense")
+    income_id = _create_category(api_client, csrf_headers, "Sublet", "income")
+    body = _rule_payload(expense_id, date(2026, 1, 1), date(2026, 1, 1))
+    rule_id = api_client.post("/api/recurring", headers=csrf_headers, json=body).json()[
+        "id"
+    ]
+
+    def save(**changes):
+        return api_client.put(
+            f"/api/recurring/{rule_id}", headers=csrf_headers, json={**body, **changes}
+        )
+
+    refused = save(type="income")
+    assert refused.status_code == save(category_id=income_id).status_code == 404
+    assert "Category type mismatch" in refused.text
+    [rule] = api_client.get("/api/recurring").json()["rules"]
+    assert (rule["type"], rule["category"]["id"]) == ("expense", expense_id)
+    assert save(type="income", category_id=income_id).status_code == 200
+
+
 def _rule_payload(category_id: int, anchor: date, next_occurrence: date) -> dict:
     return {
         "name": "Rent",

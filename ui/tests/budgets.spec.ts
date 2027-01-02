@@ -197,7 +197,7 @@ test.describe("Budgets Page", () => {
     })
     await createTransaction(request, token, {
       date: localDate(),
-      occurred_at: new Date().toISOString(),
+      occurred_at: `${localDate()}T12:00:00`,
       type: "expense",
       amount_cents: 50_000,
       category_id: categoryId,

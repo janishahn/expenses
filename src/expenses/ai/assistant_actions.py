@@ -2421,6 +2421,8 @@ def _apply_allocate(
         session.flush()
         if expense is not None:
             recompute_monthly_rollup_for_date(session, user_id, expense.date)
+    if marked and (overrun := service.allocation_overrun([reimbursement.id])):
+        raise ActionConflict(overrun)
     if plan.set_reimbursement is False and not _allocation_rows(
         session, user_id, reimbursement.id
     ):
