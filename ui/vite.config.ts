@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin, type Rollup } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
@@ -31,8 +31,57 @@ const iconWeights: Plugin = {
   },
 }
 
+const packages = (...names: string[]) => new RegExp(`/node_modules/(${names.join("|")})/`)
+
+const LIBRARY_CHUNKS: Array<[string, RegExp]> = [
+  ["react", /commonjsHelpers/],
+  ["react", packages("react", "react-dom", "react-router", "react-router-dom", "scheduler", "cookie", "set-cookie-parser")],
+  ["query", packages("@tanstack")],
+  [
+    "tiptap",
+    packages(
+      "@tiptap", "prosemirror-[^/]+", "tiptap-markdown", "markdown-it", "markdown-it-task-lists", "entities", "fast-equals", "linkify-it",
+      "linkifyjs", "mdurl", "orderedmap", "punycode.js", "rope-sequence", "uc.micro", "use-sync-external-store", "w3c-keyname"
+    ),
+  ],
+]
+
+const SHARED_CHUNK = "shared"
+const SHARED_CHUNK_MIN_PAGES = 5
+
+const rootsByModule = new Map<string, Set<string>>()
+
+function isSharedByPages(id: string, { getModuleInfo }: Rollup.ManualChunkMeta): boolean {
+  if (!rootsByModule.size) {
+    const visit = (module: string, root: string) => {
+      const roots = rootsByModule.get(module) ?? new Set<string>()
+      if (roots.has(root)) return
+      rootsByModule.set(module, roots.add(root))
+      for (const imported of getModuleInfo(module)?.importedIds ?? []) visit(imported, root)
+    }
+    const main = path.resolve(__dirname, "src/main.tsx")
+    visit(main, main)
+    const pages = getModuleInfo(path.resolve(__dirname, "src/app/route-preload.ts"))
+    for (const page of pages?.dynamicallyImportedIds ?? []) visit(page, page)
+    for (const [module, roots] of rootsByModule) {
+      if (roots.has(main)) rootsByModule.delete(module)
+    }
+  }
+  return (rootsByModule.get(id)?.size ?? 0) >= SHARED_CHUNK_MIN_PAGES
+}
+
+const preloadSharedChunk: Plugin = {
+  name: "expenses-preload-shared-chunk",
+  apply: "build",
+  transformIndexHtml(_html, { bundle }) {
+    return Object.values(bundle ?? {})
+      .filter((file) => file.type === "chunk" && file.name === SHARED_CHUNK)
+      .map((file) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `/${file.fileName}` }, injectTo: "head" as const }))
+  },
+}
+
 export default defineConfig({
-  plugins: [react(), iconWeights],
+  plugins: [react(), iconWeights, preloadSharedChunk],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -52,25 +101,11 @@ export default defineConfig({
         warn(warning)
       },
       output: {
-        manualChunks(id) {
-          if (
-            id.includes("/node_modules/react/") ||
-            id.includes("/node_modules/react-dom/") ||
-            id.includes("/node_modules/react-router-dom/")
-          ) {
-            return "react"
-          }
-          if (id.includes("/node_modules/@tanstack/react-query/")) {
-            return "query"
-          }
-          if (
-            id.includes("/node_modules/@tiptap/") ||
-            id.includes("/node_modules/prosemirror-") ||
-            id.includes("/node_modules/tiptap-markdown/") ||
-            id.includes("/node_modules/markdown-it/")
-          ) {
-            return "tiptap"
-          }
+        onlyExplicitManualChunks: true,
+        manualChunks(id, meta) {
+          const library = LIBRARY_CHUNKS.find(([, modules]) => modules.test(id))
+          if (library) return library[0]
+          if (isSharedByPages(id, meta)) return SHARED_CHUNK
         },
       },
     },

@@ -1,9 +1,7 @@
 import { t } from "../i18n/messages"
 import { useQuery } from "@tanstack/react-query"
-import { apiFetch } from "../app/api"
-import type { PortfolioNetWorth } from "../app/api-types"
 import { formatAmountTick, formatShortDate } from "../app/format"
-import { PORTFOLIO_KEY, unpricedText } from "../app/portfolio"
+import { netWorthQuery, unpricedText } from "../app/portfolio"
 import { Amount } from "../components/ui/Amount"
 import { ChartCard, ChartTable, ChartTooltip } from "../components/ui/ChartCard"
 import { LineChart } from "../components/ui/Charts"
@@ -19,10 +17,7 @@ const LINES = [
 
 export function NetWorthCard({ onHide }: { onHide: () => void }) {
   const isDesktop = useIsDesktop()
-  const netWorth = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "net-worth"],
-    queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
-  })
+  const netWorth = useQuery(netWorthQuery)
   const data = netWorth.data
   if (data && !data.unpriced.length && !data.points.some((point) => point.portfolio_cents !== 0)) return null
   const points = thinned(netWorth.data?.points ?? [])

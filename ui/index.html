@@ -104,6 +104,9 @@
         }
       })()
     </script>
+    <script>
+      window.__EW_BOOTSTRAP_STATUS__ = fetch("/api/auth/bootstrap-status").then((response) => (response.ok ? response.json() : null)).catch(() => null)
+    </script>
     <title>Expenses</title>
     <script>
       window.addEventListener('pageshow', function(e) { if (e.persisted) location.reload(); });

@@ -1,3 +1,5 @@
+import os
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,7 +13,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Scope
 
 from expenses.ai.assistant import stop_turns
 from expenses.api import (
@@ -91,7 +95,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Expense Tracker", lifespan=lifespan)
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 app.add_middleware(BodySizeLimitMiddleware)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST_DIR = PROJECT_ROOT / "ui" / "dist"
@@ -107,6 +111,29 @@ FRONTEND_ROOT_FILES = {
 
 
 class ImmutableStaticFiles(StaticFiles):
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        accepted = {
+            part.split(";", 1)[0].strip()
+            for part in Headers(scope=scope).get("accept-encoding", "").split(",")
+            if not re.search(r";\s*q=0(\.0*)?\s*$", part)
+        }
+        for encoding, suffix in (("br", ".br"), ("gzip", ".gz")):
+            compressed = Path(f"{os.fspath(full_path)}{suffix}")
+            if encoding in accepted and compressed.is_file():
+                response = super().file_response(
+                    compressed, compressed.stat(), scope, status_code
+                )
+                response.headers["Content-Encoding"] = encoding
+                response.headers.add_vary_header("Accept-Encoding")
+                return response
+        return super().file_response(full_path, stat_result, scope, status_code)
+
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
         if response.status_code == 200:

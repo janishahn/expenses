@@ -1,11 +1,13 @@
 import logging
 from calendar import monthrange
+from collections import defaultdict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Optional, TypedDict
+from typing import Any, Optional, TypedDict
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, Select, delete, func, select
 from sqlalchemy.orm import Session, aliased, joinedload
 
 from expenses.core.app_logging import log_event
@@ -33,6 +35,30 @@ from expenses.schemas.budgets import (
 from expenses.services.common import get_current_user_id, logger
 from expenses.services.recurrence import next_date_in_range
 from expenses.services.reimbursements import ReimbursementService
+
+
+def _month_label(day: Any) -> ColumnElement[str]:
+    return func.strftime("%Y-%m", day)
+
+
+def _sum_through(by_day: dict[date, dict[int, int]], through: date) -> dict[int, int]:
+    totals: dict[int, int] = defaultdict(int)
+    for day, by_category in by_day.items():
+        if day <= through:
+            for category_id, cents in by_category.items():
+                totals[category_id] += cents
+    return totals
+
+
+def _net_by_category(
+    gross: dict[int, int], reimbursed: dict[int, int]
+) -> dict[Optional[int], int]:
+    net: dict[Optional[int], int] = {
+        category_id: max(0, cents - reimbursed.get(category_id, 0))
+        for category_id, cents in gross.items()
+    }
+    net[None] = sum(net.values())
+    return net
 
 
 class BudgetProgress(TypedDict):
@@ -405,15 +431,19 @@ class BudgetService:
     def _active_templates_for_date(
         self, target: date, *, frequency: BudgetFrequency
     ) -> list[BudgetTemplate]:
+        return self._templates_by_precedence(
+            BudgetTemplate.frequency == frequency,
+            BudgetTemplate.starts_on <= target,
+            BudgetTemplate.ends_on.is_(None) | (BudgetTemplate.ends_on >= target),
+        )
+
+    def _templates_by_precedence(
+        self, *conditions: ColumnElement[bool]
+    ) -> list[BudgetTemplate]:
         stmt = (
             select(BudgetTemplate)
             .options(joinedload(BudgetTemplate.category))
-            .where(
-                BudgetTemplate.user_id == self.user_id,
-                BudgetTemplate.frequency == frequency,
-                BudgetTemplate.starts_on <= target,
-                (BudgetTemplate.ends_on.is_(None) | (BudgetTemplate.ends_on >= target)),
-            )
+            .where(BudgetTemplate.user_id == self.user_id, *conditions)
             .order_by(
                 BudgetTemplate.category_id.is_(None).desc(),
                 BudgetTemplate.starts_on.desc(),
@@ -425,7 +455,6 @@ class BudgetService:
     def effective_budgets_for_month(
         self, year: int, month: int
     ) -> list[EffectiveBudget]:
-        month_start_date = month_start(year, month)
         overrides = self.session.scalars(
             select(BudgetOverride)
             .options(joinedload(BudgetOverride.category))
@@ -435,11 +464,16 @@ class BudgetService:
                 BudgetOverride.month == month,
             )
         ).all()
-        overrides_by_scope = {o.category_id: o for o in overrides}
-
         templates = self._active_templates_for_date(
-            month_start_date, frequency=BudgetFrequency.monthly
+            month_start(year, month), frequency=BudgetFrequency.monthly
         )
+        return self._effective_budgets(overrides, templates)
+
+    @staticmethod
+    def _effective_budgets(
+        overrides: Sequence[BudgetOverride], templates: Sequence[BudgetTemplate]
+    ) -> list[EffectiveBudget]:
+        overrides_by_scope = {o.category_id: o for o in overrides}
         templates_latest: dict[Optional[int], BudgetTemplate] = {}
         for tmpl in templates:
             if tmpl.category_id in templates_latest:
@@ -483,10 +517,29 @@ class BudgetService:
     def spent_by_category_for_month(
         self, year: int, month: int, *, through: Optional[date] = None
     ) -> dict[Optional[int], int]:
-        start = month_start(year, month)
         end = month_end(year, month)
         if through is not None:
             end = min(end, through)
+        gross, reimbursed = self._expense_sums(
+            month_start(year, month), end, _month_label
+        )
+        label = f"{year:04d}-{month:02d}"
+        return _net_by_category(gross[label], reimbursed[label])
+
+    def _expense_sums[Bucket](
+        self, start: date, end: date, bucket: Callable[[Any], ColumnElement[Bucket]]
+    ) -> tuple[dict[Bucket, dict[int, int]], dict[Bucket, dict[int, int]]]:
+        def sums(
+            stmt: Select[tuple[int, int]], day: Any
+        ) -> dict[Bucket, dict[int, int]]:
+            by_bucket: dict[Bucket, dict[int, int]] = defaultdict(dict)
+            rows = self.session.execute(
+                stmt.add_columns(bucket(day).label("bucket")).group_by("bucket")
+            )
+            for category_id, cents, key in rows:
+                by_bucket[key][category_id] = int(cents)
+            return by_bucket
+
         gross_stmt = (
             select(
                 Transaction.category_id,
@@ -501,11 +554,6 @@ class BudgetService:
             )
             .group_by(Transaction.category_id)
         )
-        gross_by_category = {
-            row.category_id: int(row.spent or 0)
-            for row in self.session.execute(gross_stmt)
-        }
-
         ExpenseTxn = aliased(Transaction)
         ReimbursementTxn = aliased(Transaction)
         reimb_stmt = (
@@ -538,18 +586,7 @@ class BudgetService:
             )
             .group_by(ExpenseTxn.category_id)
         )
-        reimb_by_category = {
-            row.category_id: int(row.reimbursed or 0)
-            for row in self.session.execute(reimb_stmt)
-        }
-
-        net_by_category: dict[Optional[int], int] = {}
-        for category_id, gross in gross_by_category.items():
-            net_by_category[category_id] = max(
-                0, gross - reimb_by_category.get(category_id, 0)
-            )
-        net_by_category[None] = sum(net_by_category.values())
-        return net_by_category
+        return sums(gross_stmt, Transaction.date), sums(reimb_stmt, ExpenseTxn.date)
 
     def recurring_charges_for_month(
         self, year: int, month: int
@@ -846,42 +883,54 @@ class BudgetService:
             "top_spending_days": top_spending_days,
         }
 
-    def dashboard_budget_pace(self, *, month: date, as_of: date) -> dict[str, object]:
+    def dashboard_budgets(
+        self, *, month: date, as_of: date
+    ) -> tuple[dict[str, object], dict[str, object]]:
         effective = self.effective_budgets_for_month(month.year, month.month)
-        overall = next(
-            (row for row in effective if row.scope_category_id is None), None
-        )
-        if overall is None:
-            return {}
-
+        if not effective:
+            return {}, {}
         recurring = self.recurring_charges_for_month(month.year, month.month)
-        spent_by_scope = self.spent_by_category_for_month(
-            month.year, month.month, through=as_of
+        gross, reimbursed = self._expense_sums(
+            month_start(month.year, month.month),
+            min(month_end(month.year, month.month), as_of),
+            lambda day: day,
         )
-        overall_progress = self._derive_progress(
-            effective,
-            spent_by_scope,
-            recurring,
-            month.year,
-            month.month,
-            as_of=as_of,
-        ).get(None)
-        if overall_progress is None:
-            return {}
 
-        sparkline_values: list[float] = []
-        for offset in range(6, -1, -1):
-            target = as_of - timedelta(days=offset)
-            row = self._derive_progress(
+        def progress_on(target: date) -> dict[Optional[int], BudgetProgress]:
+            return self._derive_progress(
                 effective,
-                self.spent_by_category_for_month(
-                    month.year, month.month, through=target
+                _net_by_category(
+                    _sum_through(gross, target), _sum_through(reimbursed, target)
                 ),
                 recurring,
                 month.year,
                 month.month,
                 as_of=target,
-            ).get(None)
+            )
+
+        progress = progress_on(as_of)
+        return (
+            self._dashboard_budget_pace(effective, progress, progress_on, as_of),
+            self._dashboard_category_budget_overview(effective, progress),
+        )
+
+    @staticmethod
+    def _dashboard_budget_pace(
+        effective: list[EffectiveBudget],
+        progress: dict[Optional[int], BudgetProgress],
+        progress_on: Callable[[date], dict[Optional[int], BudgetProgress]],
+        as_of: date,
+    ) -> dict[str, object]:
+        overall = next(
+            (row for row in effective if row.scope_category_id is None), None
+        )
+        overall_progress = progress.get(None)
+        if overall is None or overall_progress is None:
+            return {}
+
+        sparkline_values: list[float] = []
+        for offset in range(6, -1, -1):
+            row = progress_on(as_of - timedelta(days=offset)).get(None)
             sparkline_values.append(float(row["velocity_ratio"]) if row else 0.0)
 
         sparkline = ",".join(
@@ -898,24 +947,11 @@ class BudgetService:
             "sparkline": sparkline,
         }
 
-    def dashboard_category_budget_overview(
-        self, *, month: date, as_of: date
+    @staticmethod
+    def _dashboard_category_budget_overview(
+        effective: list[EffectiveBudget],
+        progress: dict[Optional[int], BudgetProgress],
     ) -> dict[str, object]:
-        effective = self.effective_budgets_for_month(month.year, month.month)
-        if not effective:
-            return {}
-        spent_by_scope = self.spent_by_category_for_month(
-            month.year, month.month, through=as_of
-        )
-        progress = self._derive_progress(
-            effective,
-            spent_by_scope,
-            self.recurring_charges_for_month(month.year, month.month),
-            month.year,
-            month.month,
-            as_of=as_of,
-        )
-
         rows = []
         for budget in effective:
             if budget.scope_category_id is None:
@@ -983,13 +1019,41 @@ class BudgetService:
             return []
         budgets: dict[Optional[int], dict[str, int]] = {}
         spent: dict[str, dict[Optional[int], int]] = {}
-        today = local_today()
-        for label, month in zip(labels, months, strict=True):
-            for row in self.effective_budgets_for_month(month.year, month.month):
-                budgets.setdefault(row.scope_category_id, {})[label] = row.amount_cents
-            spent[label] = self.spent_by_category_for_month(
-                month.year, month.month, through=today
+        gross, reimbursed = self._expense_sums(
+            months[0],
+            min(month_end(months[-1].year, months[-1].month), local_today()),
+            _month_label,
+        )
+        overrides = self.session.scalars(
+            select(BudgetOverride)
+            .options(joinedload(BudgetOverride.category))
+            .where(
+                BudgetOverride.user_id == self.user_id,
+                BudgetOverride.year.between(months[0].year, months[-1].year),
             )
+        ).all()
+        templates = self._templates_by_precedence(
+            BudgetTemplate.frequency == BudgetFrequency.monthly,
+            BudgetTemplate.starts_on <= months[-1],
+            BudgetTemplate.ends_on.is_(None) | (BudgetTemplate.ends_on >= months[0]),
+        )
+        for label, month in zip(labels, months, strict=True):
+            effective = self._effective_budgets(
+                [
+                    o
+                    for o in overrides
+                    if (o.year, o.month) == (month.year, month.month)
+                ],
+                [
+                    t
+                    for t in templates
+                    if t.starts_on <= month
+                    and (t.ends_on is None or t.ends_on >= month)
+                ],
+            )
+            for row in effective:
+                budgets.setdefault(row.scope_category_id, {})[label] = row.amount_cents
+            spent[label] = _net_by_category(gross[label], reimbursed[label])
 
         categories = {
             category.id: category

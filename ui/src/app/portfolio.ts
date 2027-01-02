@@ -1,5 +1,5 @@
 import { t } from "../i18n/messages"
-import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch, isApiErrorStatus } from "./api"
 import { formatCount } from "./format"
@@ -7,6 +7,7 @@ import { announcePortfolioChange, shortDateLabel } from "./transactions"
 import type {
   PortfolioAccount,
   PortfolioDerivedEntry,
+  PortfolioNetWorth,
   PortfolioPreferences,
   PortfolioRefreshStatus,
   PortfolioHolding,
@@ -236,6 +237,11 @@ export const BENCHMARK_PRESETS = [
 export function benchmarkName(instrument: Pick<PortfolioInstrument, "isin" | "name">): string {
   return BENCHMARK_PRESETS.find((preset) => preset.isin === instrument.isin)?.label ?? instrumentName(instrument)
 }
+
+export const netWorthQuery = queryOptions({
+  queryKey: [...PORTFOLIO_KEY, "net-worth"],
+  queryFn: () => apiFetch<PortfolioNetWorth>("/api/portfolio/net-worth"),
+})
 
 export function usePreferences() {
   return useQuery({

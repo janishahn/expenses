@@ -191,10 +191,7 @@ def api_dashboard(request: Request, db: Session = Depends(get_db)):
         ):
             budget_month = period.start
             budget_as_of = min(period.end, today)
-        budget_pace = budget_service.dashboard_budget_pace(
-            month=budget_month, as_of=budget_as_of
-        )
-        category_budget_overview = budget_service.dashboard_category_budget_overview(
+        budget_pace, category_budget_overview = budget_service.dashboard_budgets(
             month=budget_month, as_of=budget_as_of
         )
 
