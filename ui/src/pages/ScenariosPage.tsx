@@ -677,7 +677,7 @@ function ScenariosPage() {
       viewRow={viewRow}
     >
       <AsideLayout
-        aside={isDesktop ? adjustments : null}
+        aside={adjustments}
         main={
           <>
             <MetricStrip metrics={metrics} />
@@ -766,10 +766,9 @@ function ScenariosPage() {
                 />
               )}
             </ChartCard>
-            {isDesktop ? null : adjustments}
-            {impact && result ? <ImpactTable months={months} impact={impact} adjustments={result.adjustments} describe={describe} /> : null}
           </>
         }
+        after={impact && result ? <ImpactTable months={months} impact={impact} adjustments={result.adjustments} describe={describe} /> : null}
       />
     </Panel>
   )

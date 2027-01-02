@@ -127,6 +127,9 @@ struct TransactionDetailView: View {
         .onChange(of: loaded, initial: true) { _, loaded in
             kept = loaded
         }
+        .onChange(of: model.ledgerRevision) {
+            displaced = nil
+        }
         .refreshable {
             let discarded = [Field.title, .amount, .notes].filter { refused[$0] != nil || saves.errors[$0] == Self.keptAfterConflict }
             for field in discarded {

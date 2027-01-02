@@ -694,11 +694,12 @@
 .splitScroll { overflow: auto; scrollbar-gutter: stable; padding: 1px; margin: -1px; }
 .splitFlush, .splitFlush > .splitMain { margin: 0; gap: 0; }
 .splitFlush > .peek { margin: 0 8px 8px 0; }
-.splitAside { overflow: auto; scrollbar-gutter: stable; align-items: flex-start; }
-.aside { width: 340px; flex: none; }
+.splitAside { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 340px; overflow: auto; scrollbar-gutter: stable; align-items: start; }
+.aside { grid-area: 1 / 2 / span 2; }
+.splitAfter { grid-area: 2 / 1; min-width: 0; }
 @container (max-width: 1100px) {
   .splitAside { display: block; }
-  .aside { width: auto; margin-top: 8px; }
+  .aside, .splitAfter { margin-top: 8px; }
 }
 .peek {
   width: clamp(340px, 34vw, 440px); flex: none; display: flex; flex-direction: column; overflow: auto; scrollbar-gutter: stable;
@@ -1390,7 +1391,7 @@ button.actHead { cursor: pointer; }
   .peekOpen > .bar, .peekOpen > .viewrow { display: none; }
   .peek { width: 100%; }
   .splitAside { display: block; }
-  .aside { width: auto; margin-top: 8px; }
+  .aside, .splitAfter { margin-top: 8px; }
   .pkCrumb { display: none; }
   .pkBack { display: flex; position: relative; min-height: 44px; }
   .pkBack::before { content: ""; position: absolute; inset: 0 -8px; }

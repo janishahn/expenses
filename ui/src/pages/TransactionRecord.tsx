@@ -860,24 +860,17 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
       </PeekSection>
     )
   }
-  if (view.type === "income") {
-    if (!view.is_reimbursement || !(reimbursements || record.reimbursementsQuery.isLoading)) return null
-    return (
-      <ReimbursementAllocations
-        record={record}
-        reimbursements={reimbursements?.mode === "income" ? reimbursements : undefined}
-        linkTo={linkTo}
-      />
-    )
-  }
-  if (record.reimbursementsQuery.isLoading) {
-    return (
+  if (!reimbursements) {
+    if (!record.reimbursementsQuery.isLoading) return null
+    return view.type === "income" ? (
+      <ReimbursementAllocations record={record} reimbursements={undefined} linkTo={linkTo} />
+    ) : (
       <PeekSection title={t("Reimbursements")}>
         <List flat label={t("Reimbursements")}>{LOADING_ROW}</List>
       </PeekSection>
     )
   }
-  if (reimbursements?.mode === "expense") {
+  if (reimbursements.mode === "expense") {
     if (!reimbursements.allocations_in.length) return null
     return (
       <PeekSection title={t("Reimbursements")}>
@@ -915,7 +908,7 @@ export function TransactionReimbursements({ record, linkTo }: { record: Transact
       </PeekSection>
     )
   }
-  return null
+  return <ReimbursementAllocations record={record} reimbursements={reimbursements} linkTo={linkTo} />
 }
 
 function ReimbursementAllocations({

@@ -32,11 +32,12 @@ export function PeekLayout({
   )
 }
 
-export function AsideLayout({ main, aside }: { main: ReactNode; aside: ReactNode }) {
+export function AsideLayout({ main, aside, after }: { main: ReactNode; aside: ReactNode; after?: ReactNode }) {
   return (
     <div className={clsx(s.split, s.splitAside)}>
       <div className={s.splitMain}>{main}</div>
       <div className={s.aside}>{aside}</div>
+      {after ? <div className={s.splitAfter}>{after}</div> : null}
     </div>
   )
 }

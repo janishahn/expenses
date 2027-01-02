@@ -98,10 +98,11 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
     queryFn: () => apiFetch<TagsResponse>("/api/tags/options"),
   })
   const stored = detailQuery.data?.id === id ? detailQuery.data : undefined
+  const hasReimbursements = Boolean(stored && (stored.type === "expense" ? stored.reimbursed_total_cents > 0 : stored.is_reimbursement))
   const reimbursementsQuery = useQuery({
     queryKey: ["transaction", String(id), "reimbursements"],
     queryFn: () => apiFetch<TransactionReimbursements>(`/api/transactions/${id}/reimbursements`),
-    enabled: Boolean(stored && (stored.type === "expense" ? stored.reimbursed_total_cents > 0 : stored.is_reimbursement)),
+    enabled: hasReimbursements,
     placeholderData: undefined,
   })
 
@@ -292,7 +293,7 @@ export function useTransactionRecord(id: number, seed?: TransactionSeed) {
     category,
     categories,
     tagOptions: (tagsQuery.data?.tags ?? []).map((tag) => tag.name),
-    reimbursements: reimbursementsQuery.data?.mode ? reimbursementsQuery.data : undefined,
+    reimbursements: hasReimbursements && reimbursementsQuery.data?.mode ? reimbursementsQuery.data : undefined,
     reimbursementsQuery,
     errors,
     setError,
