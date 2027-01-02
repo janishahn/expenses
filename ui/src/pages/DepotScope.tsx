@@ -2,15 +2,17 @@ import { t } from "../i18n/messages"
 import { BankIcon } from "@phosphor-icons/react/Bank"
 import { useNavigate } from "react-router-dom"
 import type { PortfolioAccount } from "../app/api-types"
-import { depotName } from "../app/portfolio"
+import { canChooseDepot, depotName, sortedDepots, useDepots } from "../app/portfolio"
+import { Status } from "../components/ui/EmptyState"
+import { useIsDesktop } from "../components/ui/layout-state"
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu"
 import { Pill } from "../components/ui/Pill"
 
 export function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[]; depotId: number | null; onChange: (id: number | null) => void }) {
   const navigate = useNavigate()
-  const byArchive = (a: PortfolioAccount, b: PortfolioAccount) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))
-  const real = depots.filter((depot) => depot.kind !== "paper").sort(byArchive)
-  const paper = depots.filter((depot) => depot.kind === "paper").sort(byArchive)
+  const sorted = sortedDepots(depots)
+  const real = sorted.filter((depot) => depot.kind !== "paper")
+  const paper = sorted.filter((depot) => depot.kind === "paper")
   const item = (depot: PortfolioAccount) => (
     <MenuItem key={depot.id} checked={depotId === depot.id} onSelect={() => onChange(depot.id)}>
       {depotName(depots, depot.id)}
@@ -34,4 +36,14 @@ export function DepotScope({ depots, depotId, onChange }: { depots: PortfolioAcc
       <MenuItem onSelect={() => navigate("/settings/depots")}>{t("Manage depots…")}</MenuItem>
     </Menu>
   )
+}
+
+export function PhoneDepotScope({ depots, depotId, onChange }: { depots: PortfolioAccount[] | undefined; depotId: number | null; onChange: (id: number | null) => void }) {
+  const isDesktop = useIsDesktop()
+  return !isDesktop && depots && canChooseDepot(depots, depotId) ? <DepotScope depots={depots} depotId={depotId} onChange={onChange} /> : null
+}
+
+export function RealDepotsNote() {
+  const depots = useDepots().data
+  return depots && canChooseDepot(depots, null) ? <Status>{t("All real depots")}</Status> : null
 }

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./fixtures"
-import { loginAsIsolatedUser } from "./helpers"
+import { createBooking, createDepot, createUncategorizedExpense, loginAsIsolatedUser, setModules } from "./helpers"
 
 test.describe.configure({ mode: "parallel" })
 
@@ -81,6 +81,58 @@ test.describe("Navigation", () => {
     await page.getByRole("link", { name: "Go to dashboard" }).click()
     await expect(page).toHaveURL("/")
     await expect(page.locator("main h1")).toContainText("Dashboard")
+  })
+
+  test("keeps the page and every icon in place while sections swap with the labels", async ({ page }) => {
+    await page.goto("/")
+    const { request, csrfToken } = await loginAsIsolatedUser(page)
+    await setModules(request, csrfToken, { portfolio_enabled: true })
+    await createUncategorizedExpense(request, csrfToken, "Unsorted")
+    const first = await createDepot(request, csrfToken, "First")
+    const second = await createDepot(request, csrfToken, "Second")
+    const year = new Date().getFullYear()
+    for (const [account_id, net_cents] of [[first, 1_000], [second, 500]])
+      await createBooking(request, csrfToken, { account_id, kind: "dividend", occurred_on: `${year}-01-01`, isin: "DE0005933931", gross_cents: net_cents, net_cents })
+    await page.goto("/transactions?period=this_month")
+    const sidebar = page.getByRole("complementary", { name: "Application navigation" })
+    const primary = sidebar.getByRole("navigation", { name: "Primary" })
+    await expect(primary.getByRole("link", { name: /^Uncategorized/ })).toBeVisible()
+    const places = () =>
+      page.evaluate(() => {
+        const at = (element: Element) => {
+          const { x, y } = element.getBoundingClientRect()
+          return [x, y]
+        }
+        return [document.querySelector("main")!, ...document.querySelectorAll("aside nav[aria-label='Primary'] a > svg")].map(at)
+      })
+    const before = await places()
+
+    await primary.getByRole("link", { name: "Portfolio", exact: true }).dblclick()
+    await expect(page).toHaveURL(/\/portfolio\?period=this_month$/)
+    await expect(page.getByRole("heading", { name: "Portfolio", level: 1 })).toBeVisible()
+    expect(await places()).toEqual(before)
+    const sections = sidebar.getByRole("navigation", { name: "Portfolio sections" })
+    await sections.getByRole("link", { name: "First" }).click()
+    await sections.getByRole("link", { name: "Dividends" }).click()
+    await expect(page).toHaveURL(new RegExp(`/portfolio/dividends\\?period=this_month&depot=${first}$`))
+    const payments = page.getByRole("list", { name: "Payments" }).getByRole("listitem")
+    await expect(payments).toHaveCount(1)
+    await sections.getByRole("link", { name: "Second" }).click()
+    await expect(payments).toContainText(/\+5,00/)
+    await sections.getByRole("link", { name: "All depots" }).click()
+    await expect(payments).toHaveCount(2)
+    await primary.getByRole("link", { name: "Budgets" }).hover()
+    await expect(page.getByRole("tooltip")).toHaveText("Budgets")
+
+    await chooseAppMenuItem(page, "Settings")
+    await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible()
+    await expect(sections).toHaveCount(0)
+    expect(await places()).toEqual(before)
+    await primary.getByRole("link", { name: "Transactions", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Transactions", level: 1 })).toBeVisible()
+    await expect(sidebar.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0)
+    expect(await places()).toEqual(before)
+    await request.dispose()
   })
 
   test("follows the module switches in navigation, routes and settings", async ({ page }) => {

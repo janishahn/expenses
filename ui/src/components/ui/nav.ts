@@ -1,4 +1,5 @@
 import { t } from "../../i18n/messages"
+import { PERIOD_PARAMS, keepSearchParams } from "../../lib/searchParams"
 import type { Icon } from "@phosphor-icons/react"
 import type { PhoneTab } from "../../app/api-types"
 import type { AIFeature, Modules } from "../../app/auth-context"
@@ -35,11 +36,12 @@ export const PRIMARY: NavItem[] = [
 ]
 export const UNCATEGORIZED = "/transactions/inbox"
 export const PORTFOLIO = "/portfolio"
+export const PORTFOLIO_YEAR = "/portfolio/year"
 export const PORTFOLIO_ITEMS: NavItem[] = [
   { to: PORTFOLIO, label: t("Portfolio"), icon: ChartPieSliceIcon, tab: "portfolio" },
   { to: "/portfolio/activity", label: t("Activity"), fullLabel: t("Portfolio activity"), icon: ArrowsLeftRightIcon, tab: "portfolio-activity" },
   { to: "/portfolio/dividends", label: t("Dividends"), fullLabel: t("Portfolio dividends"), icon: CoinsIcon, tab: "portfolio-dividends" },
-  { to: "/portfolio/year", label: t("Year summary"), fullLabel: t("Portfolio year"), icon: CalendarCheckIcon, tab: "portfolio-year" },
+  { to: PORTFOLIO_YEAR, label: t("Year summary"), fullLabel: t("Portfolio year"), icon: CalendarCheckIcon, tab: "portfolio-year" },
 ]
 export const GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
@@ -109,6 +111,18 @@ export function isActive(to: string, pathname: string): boolean {
   if (to === PORTFOLIO && PORTFOLIO_SUBPAGES.some((sub) => pathname === sub || pathname.startsWith(`${sub}/`))) return false
   const base = to === "/reports/builder" ? "/reports" : to
   return pathname === base || pathname.startsWith(`${base}/`)
+}
+
+export function navHref({ to }: Pick<NavItem, "to">, search: string): string {
+  return `${to}${keepSearchParams(search, to.startsWith(PORTFOLIO) ? [...PERIOD_PARAMS, "depot"] : PERIOD_PARAMS)}`
+}
+
+export function portfolioPage(pathname: string): NavItem {
+  return PORTFOLIO_ITEMS.find((item) => isActive(item.to, pathname)) ?? PORTFOLIO_ITEMS[0]
+}
+
+export function currentTab(tabs: NavItem[], pathname: string): NavItem | undefined {
+  return tabs.find((item) => isActive(item.to, pathname)) ?? (pathname.startsWith(`${PORTFOLIO}/`) ? tabs.find((item) => item.to === PORTFOLIO) : undefined)
 }
 
 export function navLabel(pathname: string): string | undefined {

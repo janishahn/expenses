@@ -22,16 +22,28 @@ The app uses bundled Phosphor icons and never loads remote assets.
   out.
 - Primary navigation: Dashboard, Transactions, Budgets, Insights, Forecast.
   Transactions has one sub-item, Uncategorized, with its count; it hides at
-  zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast,
-  with three sub-items, Activity, Dividends, and Year summary; where they stand
-  without it, in the tab picker, they read Portfolio activity,
-  Portfolio dividends, and Portfolio year. Collapsible groups: Manage
+  zero. Trash lives in the Transactions ⋯ menu. Portfolio follows Forecast as
+  one entry. Collapsible groups: Manage
   (Recurring, Templates, Rules, Categories, Tags) and Tools (What If, Reconcile,
   Reports, Digest, Assistant). A collapsed group still lists the current page.
+- Portfolio, Settings, and Admin have pages of their own, so there the sidebar
+  becomes a rail: the labels leave, and the section's pages take their place,
+  under the section's name. The sidebar is 220px wide in both states and every
+  icon keeps its position, so neither the page nor the navigation moves. A
+  tooltip names each icon, Uncategorized shows its count, a closed group keeps
+  its caret, and Settings and Admin mark the app-name icon. Long names end in
+  an ellipsis.
+- The Portfolio section lists Overview, Activity, Dividends, and Year summary,
+  then, with more than one depot or a paper one, Depots: All depots, each
+  depot, and Manage depots…. The chosen depot carries a check and stays chosen
+  between the pages; Year summary covers every real depot, so there none is
+  checked and choosing one opens its overview. In the tab picker its pages read Portfolio activity,
+  Portfolio dividends, and Portfolio year.
 - Each user switches two modules, Expenses and Portfolio, in Settings ›
   Modules; at least one stays on. Navigation, routes, and settings sections
   follow the switches. With the portfolio alone, the sidebar lists Portfolio,
-  Activity, Dividends, and Year summary at the top level, and `/` opens the portfolio.
+  Activity, Dividends, Year summary, and the depots at the top level, and `/`
+  opens the portfolio.
 - Every page starts with a 44px header bar: title or breadcrumb on the left,
   contextual actions on the right. An optional 40px view row below holds, left
   to right: page views as a segmented control (such as Commitments/Audit on
@@ -500,11 +512,11 @@ figures never shrink below 16px.
   segments), Daily spending (the day calendar without recurring, beside
   average spending by weekday and the weekend share), and Budget history with
   a "Within" count of full months. No horizontal bar lists.
-- **Portfolio.** The header holds the privacy toggle. With more than one depot
-  or a paper one, the view row holds a Depot pill (kept in the URL): All
-  depots (every real depot), one depot, then the paper depots after a
-  separator ("Ideas (paper)"), and Manage depots… at the end. It scopes every
-  card. Strip: Value (its detail the unpriced note), Today (the holdings' day
+- **Portfolio.** The header holds the privacy toggle, Import, and Add booking
+  ("Add" on mobile). With more than one depot or a paper one, the depot is
+  chosen in the sidebar, or on mobile with a Depot pill in the view row (kept
+  in the URL): All depots (every real depot), one depot, then the paper depots
+  ("Ideas (paper)"), and Manage depots… at the end. It scopes every card. Strip: Value (its detail the unpriced note), Today (the holdings' day
   change with its percent, "today" or the price day's date), Unrealized gain
   (its return on the cost), and Gain of the range with its time-weighted
   return and window ("+5,0 % since 4 Dec 2025", "from 1 Mar 2026 to 3 Apr
@@ -553,8 +565,8 @@ figures never shrink below 16px.
   target (tap to choose on mobile) beside Add booking, and the header has no
   privacy toggle, as there is nothing to hide.
 - **Holding.** Breadcrumb Portfolio › name; ⋯ holds Add booking, Set price…,
-  and Change symbol…. Opened for one depot, the view row holds that depot's
-  pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
+  and Change symbol…. Opened for one depot on mobile, the view row holds that
+  depot's pill, whose ✕ widens the page to all depots. Strip: Value (with the day's
   change and its percent, or "Price on 6 Nov" when the price is old), Unrealized gain (its return on the cost), Average cost (per
   share held, with the price), then Dividends (net, with the payment count)
   and Realized gain (with the sale count, or "Leaves out 1 sale with unknown
@@ -580,8 +592,8 @@ figures never shrink below 16px.
   held into by a depot that has not booked it, with Book split ("A 4:1 split
   on 24 Aug is not booked").
 - **Portfolio activity.** The header holds search, Import (an icon on
-  mobile), and Add booking ("Add" on mobile). View row: Period, Type, Depot,
-  and Security pills, kept in the URL. One ledger list of bookings with month
+  mobile), and Add booking ("Add" on mobile). View row: Period, Type, and
+  Security pills, with Depot on mobile only, kept in the URL. One ledger list of bookings with month
   bands carrying the month's net; a row shows the security (or the depot for a
   fee or tax without one), the day, the booking's type, shares × price, depot,
   and the net amount, with a mark for imported rows. Paying out is ink without
@@ -605,7 +617,7 @@ figures never shrink below 16px.
   purchase (Shares transferred in) or Add the sale (Sell), opening Add booking
   with the depot, date, security, and shares filled in; extra shares in a depot
   that has not booked a split say so and offer Book the split instead. It
-  follows the Depot and Security pills. Without bookings or holdings files, the empty state
+  follows the chosen depot and the Security pill. Without bookings or holdings files, the empty state
   offers Import statements and Add booking.
 - **Booking dialog.** The type first, then only the fields that type holds.
   The net amount follows gross, fee and tax until the broker's figure is typed,
@@ -670,7 +682,8 @@ figures never shrink below 16px.
   their reasons, and what the ledger will derive; Undo removes what the import
   stored (and a depot it created), Done closes.
 - **Dividends.** View row: a year stepper spanning this year and every year
-  with a dividend, fee, or tax. Strip, about dividends only: Dividends (net,
+  with a dividend, fee, or tax, and on mobile the Depot pill; the chosen depot
+  scopes the page. Strip, about dividends only: Dividends (net,
   against the same days a year earlier, or "vs 2025" for a whole year), Gross
   dividends of the year with the tax taken from them, and "Next 12 months,
   estimate" (before tax, from today whatever year is shown); the year's other
@@ -687,7 +700,8 @@ figures never shrink below 16px.
 - **Year summary.** A calendar year of the real depots, never a paper one;
   it is not a tax report, so it names no tax pots. Header: privacy toggle and
   ⋯ with Export bookings CSV and Export closed positions CSV. View row: a year
-  stepper. Strip: Gain (the year's row of Returns, with its time-weighted
+  stepper and, when there is a depot to choose, "All real depots", since the
+  chosen one does not apply here. Strip: Gain (the year's row of Returns, with its time-weighted
   return, "so far" while the year runs), Realized gain (sale count, or "Leaves
   out 2 sales with unknown cost"; "–" when no sale has a known cost),
   Dividends (net, with their tax), Taxes. Then Value: Opening value, Net
@@ -778,8 +792,8 @@ figures never shrink below 16px.
 - **Settings and Admin** share one shell: a section list (Account, Appearance,
   Modules; Data: Categorization, Assistant, Balance snapshots, Depots, Import
   and export; Server: Health, Maintenance, AI, AI usage, Logs, System) and one
-  section at a time. Sections of a module that is off hide. On desktop the section list replaces the sidebar, headed by "Back to
-  app"; on mobile Settings opens as a list of the sections, grouped the same way,
+  section at a time. Sections of a module that is off hide. On desktop the section list stands beside
+  the rail; on mobile Settings opens as a list of the sections, grouped the same way,
   with a section's current value at the right end where one value sums it up; each
   section is its own page with a Settings breadcrumb. Settings save on change; there
   is no Save button. Server sections need the admin password, shown as a
@@ -930,6 +944,7 @@ decorative exceptions.
 | Element | Motion |
 | --- | --- |
 | Hover, list navigation, page navigation, drill-in | None |
+| Sidebar to rail and back | The selected row closes to its icon in 200ms; what leaves fades out 8px to its side in 80ms, and what arrives fades in from there in 160ms, 20ms later, as one block. Icons and the page stay still |
 | Menus and popovers | 150–180ms opacity and scale from 0.97, from the trigger, `cubic-bezier(0.23, 1, 0.32, 1)`; exit faster than enter |
 | Tooltips | Delay the first one; later ones open instantly |
 | Dialogs, receipt viewer | 180ms opacity and scale from 0.97 with the scrim, `cubic-bezier(0.23, 1, 0.32, 1)`; exit 120ms |
@@ -959,7 +974,8 @@ movement; the working highlight becomes a slow fade.
   with the portfolio alone. Each user picks the tabs in Settings › Appearance;
   the choice is stored on the server. When switching Expenses off leaves a
   choice without Portfolio, Portfolio leads what is left. More opens a navigation sheet with every
-  other page in two columns, one titled block per sidebar group. Sign out is in
+  other page in two columns, one titled block per sidebar group, with Portfolio
+  as one entry; there, tapping the page's title opens a sheet with its four pages. Sign out is in
   Settings › Account only.
 - Menus, filters, and dialogs become bottom sheets. A filter sheet is titled
   Filter, with Clear beside the title while a filter is set.

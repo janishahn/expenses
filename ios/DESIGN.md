@@ -18,6 +18,15 @@ API contracts, and tests for those facts.
   the shared `PeriodMenu`, or its month steps where a screen runs by month. The
   steps share one row at the top, ‹ Oct 2026 ›, and keep the menu open. Hide Amounts is the
   last item of every More menu.
+- With Expenses on, Portfolio is one entry in More. Its four pages switch in place
+  from the title menu, so they keep a small title on the left and Back leaves
+  Portfolio in one step. A page with its own tab opens there. With the portfolio
+  alone, the pages are tabs and More rows without a title menu.
+- The chosen depot stays chosen on Overview, Activity, and Dividends, and the
+  subtitle names it. Year Summary covers every real depot and says so. A list
+  opened from another page keeps its own filter. Beside three toolbar buttons the
+  subtitle truncates (`portfolioSubtitle`), or the system hides the buttons. Above
+  the default text size, the Dividends depot menu moves into More for the same reason.
 - Filters open the shared filter sheet titled Filter. Changes apply live; Clear
   keeps it open and Done closes it.
 - The floating add button may cover a row at rest, but every list that shows it

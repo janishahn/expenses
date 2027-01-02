@@ -1,37 +1,15 @@
 import { t } from "../../i18n/messages"
-import { useLayoutEffect, type FormEvent, type ReactNode } from "react"
-import { createPortal } from "react-dom"
+import type { FormEvent, ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
-import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
-import { useFrameSidebar } from "./frame-context"
 import { useIsDesktop } from "./layout-state"
 import { Panel } from "./Panel"
 import s from "./kit.module.css"
 
 export type SettingsSection = { key: string; label: string; icon: Icon; to: string }
 export type SettingsGroup = { label?: string; sections: SettingsSection[] }
-
-function SectionLinks({ groups, current }: { groups: SettingsGroup[]; current: string }) {
-  return groups.map((group) => (
-    <div key={group.label ?? ""} role="group" aria-label={group.label}>
-      {group.label ? <div className={s.snavGroup}>{group.label}</div> : null}
-      {group.sections.map((section) => (
-        <Link
-          key={section.key}
-          to={section.to}
-          className={s.nav}
-          aria-current={section.key === current ? "page" : undefined}
-        >
-          <section.icon aria-hidden="true" />
-          {section.label}
-        </Link>
-      ))}
-    </div>
-  ))
-}
 
 export function SettingsShell({
   title,
@@ -51,13 +29,6 @@ export function SettingsShell({
   children: ReactNode
 }) {
   const isDesktop = useIsDesktop()
-  const sidebar = useFrameSidebar()
-  const { setOverridden } = sidebar
-  useLayoutEffect(() => {
-    if (!isDesktop) return
-    setOverridden(true)
-    return () => setOverridden(false)
-  }, [isDesktop, setOverridden])
 
   const section = groups.flatMap((group) => group.sections).find((entry) => entry.key === current)
   const currentLabel = section?.label ?? title
@@ -77,18 +48,6 @@ export function SettingsShell({
   if (isDesktop) {
     return (
       <Panel title={page ?? currentLabel} parents={parents} actions={actions} layout="fill" peekOpen={Boolean(peek)}>
-        {sidebar.element
-          ? createPortal(
-              <>
-                <Link to="/" className={clsx(s.brand, s.brandBack)}>
-                  <CaretLeftIcon aria-hidden="true" />{t("Back to app")}</Link>
-                <nav aria-label={t("{title} sections", { title })} className={s.snav}>
-                  <SectionLinks groups={groups} current={current} />
-                </nav>
-              </>,
-              sidebar.element
-            )
-          : null}
         {peek === undefined ? <div className={s.content}>{body}</div> : body}
       </Panel>
     )

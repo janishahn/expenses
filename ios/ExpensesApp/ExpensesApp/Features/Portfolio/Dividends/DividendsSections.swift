@@ -14,11 +14,11 @@ struct DividendsPage {
     let dividends: [PortfolioTransaction]
     let years: ClosedRange<Int>
 
-    init(dividends: PortfolioDividends, feesTaxes: PortfolioFeesTaxes, bookings: [PortfolioTransaction], depots: [PortfolioAccount]) {
-        let real = Set(depots.filter { !$0.isPaper }.map(\.id))
+    init(dividends: PortfolioDividends, feesTaxes: PortfolioFeesTaxes, bookings: [PortfolioTransaction], depots: [PortfolioAccount], depotID: Int?) {
+        let counted = Set(depots.filter { depotID == nil ? !$0.isPaper : $0.id == depotID }.map(\.id))
         months = dividends.months
         self.depots = depots
-        self.dividends = bookings.filter { $0.kind == .dividend && real.contains($0.accountID) }
+        self.dividends = bookings.filter { $0.kind == .dividend && counted.contains($0.accountID) }
         let all = [PortfolioDay.year(PortfolioDay.today)] + dividends.months.map(\.year) + feesTaxes.years.map(\.year)
         years = all.min()!...all.max()!
     }
@@ -308,12 +308,13 @@ struct DividendChartSection: View {
 
 struct DividendIncomeSection: View {
     let data: PortfolioDividendIncome
+    let depotID: Int?
 
     var body: some View {
         if data.grossCents != 0 || !data.holdings.isEmpty {
             Section {
                 ForEach(data.holdings, id: \.instrument.id) { holding in
-                    NavigationLink(value: PortfolioRoute.holding(instrumentID: holding.instrument.id, depotID: nil)) {
+                    NavigationLink(value: PortfolioRoute.holding(instrumentID: holding.instrument.id, depotID: depotID)) {
                         SecurityRow(instrument: holding.instrument) {
                             AmountText(holding.projectedGrossCents)
                         } below: {
@@ -344,13 +345,15 @@ private func window(_ data: PortfolioDividendIncome) -> String {
 
 struct DividendIncomeList: View {
     let data: PortfolioDividendIncome
+    let depotID: Int?
+    let depots: [PortfolioAccount]
 
     var body: some View {
         let sold = data.grossCents - data.holdings.reduce(0) { $0 + $1.receivedGrossCents }
         List {
             ForEach(data.holdings, id: \.instrument.id) { holding in
                 Section {
-                    NavigationLink(value: PortfolioRoute.holding(instrumentID: holding.instrument.id, depotID: nil)) {
+                    NavigationLink(value: PortfolioRoute.holding(instrumentID: holding.instrument.id, depotID: depotID)) {
                         SecurityRow(instrument: holding.instrument) {}
                             .fontWeight(.semibold)
                     }
@@ -375,7 +378,7 @@ struct DividendIncomeList: View {
         }
         .navigationTitle("Dividend Income")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationSubtitle(window(data))
+        .navigationSubtitle(([window(data)] + [depotID.map { depots.depotName($0) }].compactMap(\.self)).joined(separator: ", "))
         .expensesScreenStyle()
     }
 }
@@ -390,6 +393,7 @@ struct DividendPaymentsSection: View {
     let year: Int
     let payments: [PortfolioTransaction]
     let depots: [PortfolioAccount]
+    let depotID: Int?
     let chartSaysNone: Bool
 
     var body: some View {
@@ -403,7 +407,7 @@ struct DividendPaymentsSection: View {
                     Button("Add Dividend", systemImage: "plus") {
                         let today = PortfolioDay.today
                         let occurredOn = year == PortfolioDay.year(today) ? today : day(year, 12, 31)
-                        navigator.addBooking(BookingDraft(kind: .dividend, occurredOn: occurredOn))
+                        navigator.addBooking(BookingDraft(kind: .dividend, occurredOn: occurredOn), preferredDepotID: depotID)
                     }
                 }
             } else {

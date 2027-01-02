@@ -2011,6 +2011,16 @@
         }
       }
     },
+    "All real depots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle echten Depots"
+          }
+        }
+      }
+    },
     "All Time": {
       "localizations": {
         "de": {
@@ -10421,6 +10431,16 @@
         }
       }
     },
+    "Overview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersicht"
+          }
+        }
+      }
+    },
     "Own price": {
       "localizations": {
         "de": {
@@ -10437,6 +10457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Budgetverlauf"
+          }
+        }
+      }
+    },
+    "Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
           }
         }
       }

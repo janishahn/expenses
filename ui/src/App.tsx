@@ -18,7 +18,7 @@ import { SettingsShell } from "./components/ui/SettingsShell"
 import { AuthProvider, getSafeRedirectTarget, useAuth, useModules } from "./app/auth"
 import { pages, preloadRoute } from "./app/route-preload"
 import { PortfolioImportLayout } from "./pages/PortfolioImportLayout"
-import { adminSectionOf, useSettingsGroups } from "./pages/settings-nav"
+import { settingsSectionAt, useSettingsGroups } from "./pages/settings-nav"
 
 const AdminElevationPage = lazy(pages.AdminElevationPage)
 const AdminImportPage = lazy(pages.AdminImportPage)
@@ -149,10 +149,10 @@ function ProtectedRoute() {
 
 function AdminLoading({ label }: { label: string }) {
   const groups = useSettingsGroups()
-  const { pathname } = useLocation()
-  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const { pathname } = location
   const elevating = pathname === "/admin/elevate"
-  const current = adminSectionOf(elevating ? (searchParams.get("redirect") ?? "/admin") : pathname)
+  const current = settingsSectionAt(location)
   return (
     <SettingsShell
       title={t("Admin")}

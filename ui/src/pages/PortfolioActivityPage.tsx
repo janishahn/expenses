@@ -38,6 +38,7 @@ import {
   missingBookings,
   useBookings,
   useCorrections,
+  useDepotScope,
   useDepots,
   useHoldings,
   useOpenHolding,
@@ -53,7 +54,7 @@ import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListFooter, ListHead, Row, RowFlags, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, ViewRow } from "../components/ui/Panel"
 import { PeekLayout } from "../components/ui/Peek"
 import { Pill } from "../components/ui/Pill"
 import { Property, PropertyList } from "../components/ui/PropertyList"
@@ -66,6 +67,7 @@ import { buildSearchParams } from "../lib/searchParams"
 import { BookingAmount, BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
 import { useOpenImport } from "./portfolio-import"
 import { Price } from "./Price"
+import { PortfolioPanel } from "./PortfolioPanel"
 
 const PAGE_SIZE = 100
 
@@ -107,12 +109,12 @@ const SNAPSHOT_POSITION_COLUMNS: Columns = {
 
 type Filters = { year: string | null; kind: PortfolioTransactionKind | null; depot: number | null; security: number | null; query: string }
 
-function readFilters(params: URLSearchParams): Filters {
+function readFilters(params: URLSearchParams, depot: number | null): Filters {
   const kind = params.get("kind")
   return {
     year: /^\d{4}$/.test(params.get("year") ?? "") ? params.get("year") : null,
     kind: kind && kind in BOOKING_KIND_LABEL ? (kind as PortfolioTransactionKind) : null,
-    depot: Number(params.get("depot")) || null,
+    depot,
     security: Number(params.get("security")) || null,
     query: params.get("q") ?? "",
   }
@@ -639,6 +641,7 @@ function FilterPills({
 }) {
   const years = [...new Set(days.map((day) => day.slice(0, 4)))].sort().reverse()
   const security = instruments.find((instrument) => instrument.id === filters.security)
+  const isDesktop = useIsDesktop()
   return (
     <>
       <Menu
@@ -683,27 +686,29 @@ function FilterPills({
           </MenuItem>
         ))}
       </Menu>
-      <Menu
-        label={t("Depot")}
-        align="start"
-        trigger={
-          <Pill
-            icon={BankIcon}
-            set={Boolean(filters.depot)}
-            onClear={filters.depot ? () => update({ depot: null }) : undefined}
-            clearLabel={t("Clear depot filter")}
-          >
-            {filters.depot ? depotName(accounts, filters.depot) : t("Depot")}
-          </Pill>
-        }
-      >
-        <MenuItem checked={filters.depot === null} onSelect={() => update({ depot: null })}>{t("All depots")}</MenuItem>
-        {(accounts ?? []).map((depot) => (
-          <MenuItem key={depot.id} checked={filters.depot === depot.id} onSelect={() => update({ depot: String(depot.id) })}>
-            {depotName(accounts, depot.id)}
-          </MenuItem>
-        ))}
-      </Menu>
+      {isDesktop ? null : (
+        <Menu
+          label={t("Depot")}
+          align="start"
+          trigger={
+            <Pill
+              icon={BankIcon}
+              set={Boolean(filters.depot)}
+              onClear={filters.depot ? () => update({ depot: null }) : undefined}
+              clearLabel={t("Clear depot filter")}
+            >
+              {filters.depot ? depotName(accounts, filters.depot) : t("Depot")}
+            </Pill>
+          }
+        >
+          <MenuItem checked={filters.depot === null} onSelect={() => update({ depot: null })}>{t("All depots")}</MenuItem>
+          {(accounts ?? []).map((depot) => (
+            <MenuItem key={depot.id} checked={filters.depot === depot.id} onSelect={() => update({ depot: String(depot.id) })}>
+              {depotName(accounts, depot.id)}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
       <Combobox
         label={t("Security")}
         options={instruments.map((instrument) => ({
@@ -729,13 +734,26 @@ function FilterPills({
   )
 }
 
+function useActivityFilters() {
+  const isDesktop = useIsDesktop()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { depotId } = useDepotScope()
+  const filters = readFilters(searchParams, depotId)
+  const update = (changes: Record<string, string | null>, replace = false) =>
+    setSearchParams(buildSearchParams(searchParams, { ...changes, page: null }), { replace })
+  const filterCount = [filters.year, filters.kind, isDesktop ? null : filters.depot, filters.security].filter(Boolean).length
+  const clearPills = () => update({ year: null, kind: null, security: null, q: null })
+  const clearAll = () => update({ year: null, kind: null, depot: null, security: null, q: null })
+  return { filters, filterCount, update, clearPills, clearEmptyList: isDesktop && (filterCount || filters.query) ? clearPills : clearAll }
+}
+
 function PortfolioActivityPage() {
   const isDesktop = useIsDesktop()
   useRedrawOnPrivacyChange()
   const bookings = useBookings()
   const depots = useDepots()
   const [searchParams, setSearchParams] = useSearchParams()
-  const filters = readFilters(searchParams)
+  const { filters, filterCount, update, clearPills, clearEmptyList } = useActivityFilters()
   const queryClient = useQueryClient()
   const corrections = useCorrections((depots.data ?? []).map((depot) => depot.id))
   const [editing, setEditing] = useState<{ booking?: PortfolioTransaction; draft?: BookingDraft } | null>(null)
@@ -750,11 +768,6 @@ function PortfolioActivityPage() {
     setSearchOpen(true)
     searchInputRef.current?.focus()
   })
-
-  const update = (changes: Record<string, string | null>, replace = false) =>
-    setSearchParams(buildSearchParams(searchParams, { ...changes, page: null }), { replace })
-  const filterCount = [filters.year, filters.kind, filters.depot, filters.security].filter(Boolean).length
-  const clearFilters = () => update({ year: null, kind: null, depot: null, security: null, q: null })
 
   const addButton = isDesktop ? (
     <Button variant="primary" icon={PlusIcon} onClick={() => setEditing({})}>{t("Add booking")}</Button>
@@ -832,7 +845,7 @@ function PortfolioActivityPage() {
       {searchField}
       <FilterPills filters={filters} {...filterChoices(all, corrections.snapshots)} accounts={depots.data} update={update} />
       {isDesktop && (filterCount || filters.query) ? (
-        <Button variant="ghost" onClick={clearFilters}>{t("Clear")}</Button>
+        <Button variant="ghost" onClick={clearPills}>{t("Clear")}</Button>
       ) : null}
     </ViewRow>
   )
@@ -840,9 +853,9 @@ function PortfolioActivityPage() {
   if (bookings.isLoading || depots.isLoading || corrections.isLoading) {
     return (
       <>
-        <Panel title={t("Activity")} actions={actions} viewRow={viewRow}>
+        <PortfolioPanel title={t("Activity")} actions={actions} viewRow={viewRow}>
           <LoadingBody label={t("Loading bookings…")} />
-        </Panel>
+        </PortfolioPanel>
         {dialogs}
       </>
     )
@@ -850,9 +863,9 @@ function PortfolioActivityPage() {
   if (bookings.error || !bookings.data || !depots.data || corrections.isError) {
     return (
       <>
-        <Panel title={t("Activity")} actions={actions} viewRow={viewRow}>
+        <PortfolioPanel title={t("Activity")} actions={actions} viewRow={viewRow}>
           <ErrorBody message={t("Unable to load bookings.")} />
-        </Panel>
+        </PortfolioPanel>
         {dialogs}
       </>
     )
@@ -877,7 +890,7 @@ function PortfolioActivityPage() {
       range={pages.length > 1 ? { first, last, page: pageNumber, pages: pages.length } : null}
       anything={all.length > 0 || corrections.snapshots.length > 0}
       onPage={changePage}
-      onClear={clearFilters}
+      onClear={clearEmptyList}
       onImport={() => openImport()}
       onAdd={() => setEditing({})}
     />
@@ -885,7 +898,7 @@ function PortfolioActivityPage() {
 
   return (
     <>
-      <Panel title={t("Activity")} layout="fill" actions={actions} viewRow={viewRow}>
+      <PortfolioPanel title={t("Activity")} layout="fill" actions={actions} viewRow={viewRow}>
         <PeekLayout
           peek={null}
           scroll={warnings}
@@ -918,7 +931,7 @@ function PortfolioActivityPage() {
             </>
           }
         />
-      </Panel>
+      </PortfolioPanel>
       {dialogs}
     </>
   )

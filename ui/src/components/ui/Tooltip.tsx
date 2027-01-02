@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 import clsx from "clsx"
 import s from "./kit.module.css"
@@ -15,13 +15,16 @@ export function Tooltip({
   label,
   children,
   side = "bottom",
+  disabled = false,
 }: {
   label: ReactNode
   children: ReactElement
   side?: "top" | "bottom" | "left" | "right"
+  disabled?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root open={open && !disabled} onOpenChange={setOpen}>
       <TooltipPrimitive.Trigger
         asChild
         onFocus={(event) => {
