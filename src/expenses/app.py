@@ -1,4 +1,5 @@
 import os
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -120,6 +121,7 @@ class ImmutableStaticFiles(StaticFiles):
         accepted = {
             part.split(";", 1)[0].strip()
             for part in Headers(scope=scope).get("accept-encoding", "").split(",")
+            if not re.search(r";\s*q=0(\.0*)?\s*$", part)
         }
         for encoding, suffix in (("br", ".br"), ("gzip", ".gz")):
             compressed = Path(f"{os.fspath(full_path)}{suffix}")
