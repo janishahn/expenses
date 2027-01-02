@@ -416,7 +416,8 @@ export function PortfolioImportDialog({
       if (decided === "import") store(next, previewed, {}, previewed.depot.name)
     })
   }
-  useDroppedFiles(initialFiles, !depots.isLoading && !bookings.isLoading, choose)
+  const ready = !depots.isLoading && !bookings.isLoading
+  useDroppedFiles(initialFiles, ready, choose)
   const chooseOther = () => {
     setBatch(null)
     setNewName(null)
@@ -495,7 +496,7 @@ export function PortfolioImportDialog({
       ) : stage !== "choose" && batch ? (
         <Outcome stage={stage} files={batch.files} data={data} result={commit.data} typedName={name} />
       ) : (
-        <FileDrop multiple accept={IMPORT_ACCEPT} label={IMPORT_LABEL} disabled={pending} onFiles={choose}>
+        <FileDrop multiple accept={IMPORT_ACCEPT} label={IMPORT_LABEL} disabled={pending || !ready} onFiles={choose}>
           {importPrompt(isDesktop)}
         </FileDrop>
       )}

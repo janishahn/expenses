@@ -30,8 +30,11 @@ struct YearSummaryView: View {
                 if let value = data.value {
                     YearValueSection(value: value)
                 }
-                YearByKindSection(summary: data)
-                YearClosedSection(summary: data)
+                Group {
+                    YearByKindSection(summary: data)
+                    YearClosedSection(summary: data)
+                }
+                .disabled(shown?.year != year)
                 YearTaxesSection(summary: data)
                 YearFeesSection(summary: data)
             }

@@ -554,6 +554,7 @@ struct TransactionDetailView: View {
                 let dropped = saves.discardSending(error.message)
                 if dropped.contains(.date) {
                     dateSave?.cancel()
+                    dateSave = nil
                 }
                 let kept = dropped.intersection([.title, .amount, .notes])
                 for field in kept {
@@ -582,6 +583,7 @@ struct TransactionDetailView: View {
                 dateSave = Task {
                     try? await Task.sleep(for: .milliseconds(800))
                     if !Task.isCancelled {
+                        dateSave = nil
                         save(.date, nil)
                     }
                 }
@@ -688,6 +690,11 @@ struct TransactionDetailView: View {
             commitTitle()
             commitAmount()
             commitNotes()
+            if let dateSave {
+                dateSave.cancel()
+                self.dateSave = nil
+                save(.date, nil)
+            }
             modelDetail = displaced
             displaced = nil
             kept = nil

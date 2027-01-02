@@ -160,10 +160,10 @@ struct PortfolioOverviewView: View {
                 } actions: {
                     VStack(spacing: Spacing.s) {
                         Button("Import Statements") {
-                            navigator.importStatements()
+                            navigator.importStatements(depotID: scope)
                         }
                         Button("Add Booking") {
-                            navigator.addBooking()
+                            navigator.addBooking(preferredDepotID: scope)
                         }
                     }
                     .buttonStyle(.borderless)
