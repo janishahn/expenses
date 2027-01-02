@@ -68,9 +68,10 @@ struct RootView: View {
 
     private var primaryTabs: some View {
         TabView(selection: Binding(get: { shownTab }, set: { selectedTab = $0 })) {
-            ForEach(tabs) { destination in
+            ForEach(Array(tabs.enumerated()), id: \.offset) { _, destination in
                 Tab(destination.title, systemImage: destination.systemImage, value: destination) {
                     stack(destination) { destinationView(tabRoot(destination), path: path(destination)) }
+                        .id(destination)
                 }
             }
 
