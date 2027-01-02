@@ -296,13 +296,10 @@ def test_ingest_prefers_the_category_with_the_exact_spelling() -> None:
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
-        categories = CategoryService(session)
-        upper = categories.create(
-            CategoryIn(name="ÖPNV", type=TransactionType.expense, order=0)
-        )
-        lower = categories.create(
-            CategoryIn(name="öpnv", type=TransactionType.expense, order=0)
-        )
+        upper = Category(user_id=1, name="ÖPNV", type=TransactionType.expense)
+        lower = Category(user_id=1, name="öpnv", type=TransactionType.expense)
+        session.add_all([upper, lower])
+        session.commit()
 
         def ingest(name: str) -> int:
             return (

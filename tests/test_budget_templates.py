@@ -185,6 +185,72 @@ def test_apply_template_from_keeps_a_scheduled_future_budget() -> None:
         assert budgets.yearly_budgets_for_year(2027)[0].source_id == future.id
 
 
+@pytest.mark.parametrize("ends_on", [None, date(2025, 12, 31)])
+def test_apply_template_from_keeps_a_budget_after_a_shorter_later_one(
+    ends_on: date | None,
+) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        budgets = BudgetService(session)
+        for amount_cents, starts_on, until in (
+            (10_000, date(2025, 1, 1), ends_on),
+            (20_000, date(2025, 3, 1), date(2025, 5, 31)),
+        ):
+            budgets.upsert_template(
+                BudgetTemplateIn(
+                    frequency=BudgetFrequency.monthly,
+                    amount_cents=amount_cents,
+                    starts_on=starts_on,
+                    ends_on=until,
+                )
+            )
+
+        changed = budgets.apply_template_from(
+            BudgetTemplateApplyFromIn(
+                frequency=BudgetFrequency.monthly,
+                amount_cents=15_000,
+                starts_on=date(2025, 2, 1),
+            )
+        )
+
+        assert changed.ends_on == ends_on
+        assert [
+            budget.amount_cents
+            for month in range(1, 13)
+            for budget in budgets.effective_budgets_for_month(2025, month)
+        ] == [10_000, 15_000, *[20_000] * 3, *[15_000] * 7]
+
+
+@pytest.mark.parametrize(
+    ("frequency", "starts_on", "ends_on", "message"),
+    [
+        ("monthly", "2025-03-01", "2025-01-31", "The end must not be before the start"),
+        ("monthly", "2025-03-15", None, "Monthly budgets must start on the first"),
+        ("yearly", "2025-03-01", None, "Yearly budgets must start on January 1"),
+    ],
+)
+def test_budget_periods_are_checked(
+    api_client, csrf_headers, frequency, starts_on, ends_on, message
+) -> None:
+    response = api_client.post(
+        "/api/budgets/templates",
+        headers=csrf_headers,
+        json={
+            "frequency": frequency,
+            "amount_cents": 10_000,
+            "starts_on": starts_on,
+            "ends_on": ends_on,
+        },
+    )
+
+    assert response.status_code == 400
+    assert message in response.text
+    templates = api_client.get("/api/budgets?view=templates").json()["templates"]
+    assert templates == []
+
+
 def test_budget_progress_excludes_hidden_from_budget_tags() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

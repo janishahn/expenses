@@ -95,6 +95,7 @@ class TransactionService:
     ) -> Transaction:
         if data.is_reimbursement and data.type != TransactionType.income:
             raise ValueError("Reimbursements must be income transactions")
+        self._check_occurred_on_date(data)
 
         if data.category_id is not None:
             category = self.session.get(Category, data.category_id)
@@ -241,6 +242,12 @@ class TransactionService:
             raise TransactionConflict(
                 "This transaction was changed somewhere else. Check the current version and save again."
             )
+        time_changed = (data.date, data.occurred_at.replace(tzinfo=None)) != (
+            txn.date,
+            txn.occurred_at,
+        )
+        if time_changed:
+            self._check_occurred_on_date(data)
 
         old_date = txn.date
         old_type = txn.type
@@ -343,6 +350,11 @@ class TransactionService:
             is_reimbursement=txn.is_reimbursement,
         )
         return txn
+
+    @staticmethod
+    def _check_occurred_on_date(data: TransactionIn) -> None:
+        if data.occurred_at.date() != data.date:
+            raise ValueError("date and occurred_at must be on the same day")
 
     @staticmethod
     def _check_type_change(

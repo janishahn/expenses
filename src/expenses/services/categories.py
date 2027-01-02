@@ -83,18 +83,23 @@ class CategoryService:
             stmt = stmt.where(Category.archived_at.is_(None))
         return list(self.session.scalars(stmt).all())
 
+    def _name_taken(
+        self, name: str, txn_type: TransactionType, *, exclude_id: int | None = None
+    ) -> bool:
+        return any(
+            category.id != exclude_id and category.name.lower() == name.lower()
+            for category in self.session.scalars(
+                select(Category).where(
+                    Category.user_id == self.user_id, Category.type == txn_type
+                )
+            )
+        )
+
     def create(self, data: CategoryIn) -> Category:
         clean_name = data.name.strip()
         if not clean_name:
             raise ValueError("Category name cannot be empty")
-        existing = self.session.scalar(
-            select(Category).where(
-                Category.user_id == self.user_id,
-                Category.type == data.type,
-                func.lower(Category.name) == clean_name.lower(),
-            )
-        )
-        if existing:
+        if self._name_taken(clean_name, data.type):
             raise ValueError("Category with this name already exists")
         category = Category(
             user_id=self.user_id,
@@ -146,15 +151,9 @@ class CategoryService:
             raise ValueError(
                 "Uncategorized is reserved for transactions without a category"
             )
-        existing = self.session.scalar(
-            select(Category).where(
-                Category.user_id == self.user_id,
-                Category.type == category.type,
-                func.lower(Category.name) == name.lower(),
-                Category.id != category.id,
-            )
-        )
-        if existing:
+        if name != category.name and self._name_taken(
+            name, category.type, exclude_id=category.id
+        ):
             raise ValueError("Category with this name already exists")
         category.name = name
         category.icon = data.icon
