@@ -225,6 +225,8 @@ final class AppModel {
             do {
                 identity = try await apiClient.mobileMe(token: token)
             } catch let error as APIErrorInfo where error.statusCode == 401 {
+                // The sign-in screen checks a missing status itself, which would clear this error.
+                if status == nil { await refreshStatus() }
                 clearStoredSession()
                 clearUserScopedState()
                 throw error
@@ -321,10 +323,8 @@ final class AppModel {
             return
         }
         await runRequest {
-            let client = apiClient
-            async let sessions = client.mobileSessions(token: token)
-            settings = try await client.settings(token: token)
-            mobileSessions = try await sessions
+            settings = try await apiClient.settings(token: token)
+            mobileSessions = try await apiClient.mobileSessions(token: token)
         }
     }
 
