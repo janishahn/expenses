@@ -184,22 +184,25 @@ def test_renaming_a_tag_leaves_rules_for_its_case_twin_alone() -> None:
     with Session(engine) as session:
         upper = Tag(user_id=1, name="ÖPNV")
         lower = Tag(user_id=1, name="öpnv")
+        work = Tag(user_id=1, name="Work")
         rules = [
             Rule(
                 user_id=1,
-                name=name,
+                name="Trains",
                 match_type=RuleMatchType.contains,
                 match_value="train",
-                add_tags_json=json.dumps([name]),
+                add_tags_json=json.dumps(names),
             )
-            for name in ("ÖPNV", "öpnv")
+            for names in (["ÖPNV"], ["öpnv"], ["ÖPNV", "öpnv", "Work"])
         ]
-        session.add_all([upper, lower, *rules])
+        session.add_all([upper, lower, work, *rules])
         session.commit()
         tag_service = TagService(session)
 
+        tag_service.update(work.id, "Job", is_hidden_from_budget=False)
         tag_service.update(upper.id, "Metro", is_hidden_from_budget=False)
         assert [rule.add_tags_json for rule in rules] == [
             json.dumps(["Metro"]),
             json.dumps(["öpnv"]),
+            json.dumps(["Metro", "öpnv", "Job"]),
         ]

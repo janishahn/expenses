@@ -109,6 +109,7 @@ class TagService:
 
     def _replace_in_tag_name_lists(self, tag: Tag, new_name: str | None) -> int:
         old_lower = tag.name.lower()
+        new_lower = None if new_name is None else new_name.lower()
 
         def refers_to_tag(name: str) -> bool:
             return name.lower() == old_lower and self._named(name) is tag
@@ -123,7 +124,10 @@ class TagService:
                     if new_name is None:
                         continue
                     name = new_name
-                if name and name.lower() not in {kept.lower() for kept in out}:
+                if name and not (
+                    name.lower() == new_lower
+                    and new_lower in {kept.lower() for kept in out}
+                ):
                     out.append(name)
             return out
 

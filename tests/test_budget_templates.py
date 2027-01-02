@@ -247,7 +247,8 @@ def test_budget_periods_are_checked(
 
     assert response.status_code == 400
     assert message in response.text
-    assert api_client.get("/api/budgets").json()["templates"] == []
+    templates = api_client.get("/api/budgets?view=templates").json()["templates"]
+    assert templates == []
 
 
 def test_budget_progress_excludes_hidden_from_budget_tags() -> None:
