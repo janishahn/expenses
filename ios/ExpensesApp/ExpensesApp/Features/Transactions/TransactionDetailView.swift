@@ -248,14 +248,9 @@ struct TransactionDetailView: View {
                 await model.loadTransactionOptions()
             }
         }
-        // Swiping back and letting go loads the page below into the model, and this page doesn't appear again.
         .task(id: awaitsReload) {
-            guard awaitsReload else {
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled, !reloading {
-                await reload()
+            if awaitsReload {
+                await reloadAfterCancelledSwipeBack()
             }
         }
     }
@@ -671,6 +666,13 @@ struct TransactionDetailView: View {
     private func removeAllocation(_ allocationID: Int) async {
         if !(await model.deleteReimbursementAllocation(allocationID, transactionID: transactionID)) {
             actionError = model.lastError?.message ?? AppLanguage.text("Unable to remove the allocation.")
+        }
+    }
+
+    private func reloadAfterCancelledSwipeBack() async {
+        try? await Task.sleep(for: .milliseconds(500))
+        if !Task.isCancelled, !reloading {
+            await reload()
         }
     }
 
