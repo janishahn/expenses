@@ -678,13 +678,12 @@ struct TransactionDetailView: View {
         loadFailed = false
         reloading = true
         defer { reloading = false }
-        let returning = awaitsReload
         let previous = keptIsStale ? nil : transaction
         if let previous {
             fillDrafts(previous, keeping: Set(refused.keys).union(typing(over: previous).subtracting(discarded)))
         }
         let answered = await model.loadTransactionDetail(id: transactionID)
-        if returning, !answered, !Task.isCancelled {
+        if !answered, awaitsReload, !Task.isCancelled {
             kept = nil
             loadFailed = true
             return
@@ -694,16 +693,31 @@ struct TransactionDetailView: View {
             return
         }
         keptIsStale = model.selectedTransaction?.id != transactionID
-        fillDrafts(transaction, keeping: Set(refused.keys).union(typing(over: previous ?? transaction).subtracting(discarded)))
+        let typed = typing(over: previous ?? transaction).subtracting(discarded)
+        fillDrafts(transaction, keeping: Set(refused.keys).union(typed))
+        if let previous {
+            for field in typed where ![filled(field, from: previous), draft(field)].contains(filled(field, from: transaction)) {
+                refused[field] = draft(field)
+                saves.errors[field] = Self.keptAfterConflict
+            }
+        }
     }
 
     private func typing(over transaction: TransactionDetail) -> Set<Field> {
         guard let focus, let draft = draft(focus) else {
             return []
         }
+        return draft == filled(focus, from: transaction) ? [] : [focus]
+    }
+
+    private func filled(_ field: Field, from transaction: TransactionDetail) -> String? {
         let shown = shown(transaction)
-        let filled = [Field.title: shown.title, .amount: AppFormatters.amountInput(shown.amountCents), .notes: shown.description ?? ""]
-        return draft == filled[focus] ? [] : [focus]
+        return switch field {
+        case .title: shown.title
+        case .amount: AppFormatters.amountInput(shown.amountCents)
+        case .notes: shown.description ?? ""
+        default: nil
+        }
     }
 
     private func fillDrafts(_ transaction: TransactionDetail, keeping typed: Set<Field>) {
