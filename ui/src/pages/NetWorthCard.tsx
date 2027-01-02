@@ -49,6 +49,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
       }
       legend={LINES.map((line) => ({ key: line.key, label: line.label, color: line.color, mark: "line" as const }))}
       empty={netWorth.isError ? t("Net worth is unavailable") : undefined}
+      loading={netWorth.isLoading ? <ChartLoading height={height} /> : undefined}
       table={() => (
         <ChartTable
           label={t("Net worth")}
@@ -60,7 +61,7 @@ export function NetWorthCard({ onHide }: { onHide: () => void }) {
         />
       )}
     >
-      {(focus) => netWorth.isLoading ? <ChartLoading height={height} /> : (
+      {(focus) => (
         <LineChart
           formatY={formatAmountTick}
           labels={axis.labels}

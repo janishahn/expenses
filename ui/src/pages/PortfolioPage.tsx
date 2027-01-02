@@ -459,12 +459,11 @@ function ValueCard({
       legend={legend}
       legendAction={asReturn ? compare : undefined}
       empty={intradayRange ? undefined : empty}
-      table={() => (framed ? <ChartLoading height={height} text={empty} /> : returns ? returnTable(returns, benchmark) : plot ? valueTable(plot, pointValue) : null)}
+      loading={framed ? <ChartLoading height={height} text={empty} /> : undefined}
+      table={() => (returns ? returnTable(returns, benchmark) : plot ? valueTable(plot, pointValue) : null)}
     >
       {(focus) =>
-        framed ? (
-          <ChartLoading height={height} text={empty} />
-        ) : returns ? (
+        returns ? (
           <ReturnChart plot={returns} name={benchmark} focus={focus} height={height} />
         ) : plot ? (
           <LineChart

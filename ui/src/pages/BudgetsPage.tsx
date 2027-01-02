@@ -293,6 +293,7 @@ function OverallPace({
       }
       legend={legend}
       empty={burndown.isError ? t("The pace chart is unavailable") : undefined}
+      loading={burndown.data ? undefined : <ChartLoading height={150} />}
       table={
         lines && burndown.data ? (
           <ChartTable
@@ -333,9 +334,7 @@ function OverallPace({
             xEvery={isDesktop ? 5 : 10}
             focus={focus}
           />
-        ) : (
-          <ChartLoading height={150} />
-        )
+        ) : null
       }
     </ChartCard>
   )

@@ -15,7 +15,7 @@ struct InsightsView: View {
     @State private var gridKind = GridKind.expense
     @State private var loadedGridKind = GridKind.expense
     @State private var staleGridKind: GridKind?
-    @State private var insights: (query: TransactionQuery, result: Result<InsightsResponse, APIErrorInfo>)?
+    @State private var insights: (query: TransactionQuery?, result: Result<InsightsResponse, APIErrorInfo>)?
     @State private var grids: [GridKind: Result<InsightsMonthGridResponse, APIErrorInfo>] = [:]
     @State private var split: Result<InsightsRecurringSplitResponse, APIErrorInfo>?
     @State private var calendar: Result<DayGrid, APIErrorInfo>?
@@ -120,6 +120,7 @@ struct InsightsView: View {
     private func reload() async {
         let spreadDurables = spreadDurables
         loadedSpread = nil
+        insights?.query = nil
         staleGridKind = shownGridKind
         grids = grids.filter { $0.key == shownGridKind }
         async let insights: Void = loadInsights()

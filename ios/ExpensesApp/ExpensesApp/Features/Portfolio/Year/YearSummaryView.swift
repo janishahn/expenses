@@ -112,7 +112,6 @@ struct YearSummaryView: View {
     }
 
     private func exportCSV(_ table: YearSummaryTable) async {
-        let year = shown?.year ?? year
         exporting = table
         defer { exporting = nil }
         switch await model.chart({ try await $0.portfolioYearSummaryCSV(year: year, table: table, token: $1) }) {

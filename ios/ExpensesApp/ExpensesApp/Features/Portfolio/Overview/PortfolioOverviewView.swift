@@ -297,7 +297,7 @@ struct PortfolioOverviewView: View {
             }
             if !isEmpty {
                 Button("Import", systemImage: "square.and.arrow.down") {
-                    navigator.importStatements(depotID: shownScope)
+                    navigator.importStatements(depotID: scope)
                 }
                 Menu {
                     HideAmountsButton()

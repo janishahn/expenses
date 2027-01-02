@@ -263,6 +263,7 @@ function BalanceCard({
       }
       legend={balanceLegend}
       empty={history.isError ? t("Balance history is unavailable") : actual.length || history.isLoading ? undefined : t("No balance history yet")}
+      loading={history.isLoading ? <ChartLoading height={isDesktop ? 180 : 120} /> : undefined}
       table={() => (
         <ChartTable
           label={t("Balance by month")}
@@ -285,27 +286,23 @@ function BalanceCard({
         />
       )}
     >
-      {(focus) =>
-        history.isLoading ? (
-          <ChartLoading height={isDesktop ? 180 : 120} />
-        ) : (
-          <LineChart
-            formatY={formatAmountTick}
-            labels={balanceLabels}
-            height={isDesktop ? 180 : 120}
-            xEvery={isDesktop ? 1 : 3}
-            mark={projectedMonths.length ? todayIndex : undefined}
-            idle={todayIndex}
-            focus={focus}
-            series={[
-              { key: "actual", values: actualValues },
-              ...(projectedMonths.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
-            ]}
-            bands={rangeAvailable && showRange ? [{ key: "range", lo: rangeLo, hi: rangeHi }] : []}
-            tooltip={balanceTip}
-          />
-        )
-      }
+      {(focus) => (
+        <LineChart
+          formatY={formatAmountTick}
+          labels={balanceLabels}
+          height={isDesktop ? 180 : 120}
+          xEvery={isDesktop ? 1 : 3}
+          mark={projectedMonths.length ? todayIndex : undefined}
+          idle={todayIndex}
+          focus={focus}
+          series={[
+            { key: "actual", values: actualValues },
+            ...(projectedMonths.length ? [{ key: "likely", values: likelyValues, color: "var(--ink-3)", dash: true }] : []),
+          ]}
+          bands={rangeAvailable && showRange ? [{ key: "range", lo: rangeLo, hi: rangeHi }] : []}
+          tooltip={balanceTip}
+        />
+      )}
     </ChartCard>
   )
 }
@@ -416,6 +413,7 @@ function SpendingCard({
       menu={menu}
       legend={bandLegend}
       empty={bands.isError ? t("Spending is unavailable") : bandData.some((month) => month.total_cents > 0) || bands.isLoading ? undefined : t("No spending in these months")}
+      loading={bands.isLoading ? <ChartLoading bands={Number(bandMonths)} /> : undefined}
       table={() => (
         <ChartTable
           label={t("Spending by category and month")}
@@ -441,27 +439,23 @@ function SpendingCard({
         />
       )}
     >
-      {(focus) =>
-        bands.isLoading ? (
-          <ChartLoading bands={Number(bandMonths)} />
-        ) : (
-          <StackedBands
-            rows={bandRows}
-            max={bandMax}
-            focus={focus}
-            tooltip={(row, segment) => {
-              const label = segment.key === "other" ? t("Other") : bandCategories.get(segment.key)?.label
-              return (
-                <ChartTooltip
-                  title={MONTH_YEAR.format(monthDate(row.key))}
-                  rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
-                />
-              )
-            }}
-            onSelect={(row, segment) => onOpenSlice(segment.key, monthBounds(row.key), "expense")}
-          />
-        )
-      }
+      {(focus) => (
+        <StackedBands
+          rows={bandRows}
+          max={bandMax}
+          focus={focus}
+          tooltip={(row, segment) => {
+            const label = segment.key === "other" ? t("Other") : bandCategories.get(segment.key)?.label
+            return (
+              <ChartTooltip
+                title={MONTH_YEAR.format(monthDate(row.key))}
+                rows={[{ key: segment.key, label, value: <Amount cents={segment.value} />, color: segment.color }]}
+              />
+            )
+          }}
+          onSelect={(row, segment) => onOpenSlice(segment.key, monthBounds(row.key), "expense")}
+        />
+      )}
     </ChartCard>
   )
 }

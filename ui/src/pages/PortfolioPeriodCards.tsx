@@ -141,6 +141,15 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
         { key: "partial", label: t("In progress"), color: "var(--ink-2)", mark: "partial" },
       ]}
       empty={returns.isLoading ? undefined : !returns.data ? t("Returns are unavailable") : !periods.length ? t("No returns yet") : undefined}
+      loading={
+        !returns.isLoading ? undefined : showsGrid ? (
+          <ChartLoading>
+            <ReturnGrid months={MONTH_HEADS} rows={[{ key: "loading", label: "–", cells: MONTH_HEADS.map(() => null), total: null }]} totalLabel={t("Year")} />
+          </ChartLoading>
+        ) : (
+          <ChartLoading height={height} axis="columns" />
+        )
+      }
       table={() => (
         <ChartTable
           label={by === "month" ? t("Returns by month") : t("Returns by year")}
@@ -159,15 +168,7 @@ export function ReturnsCard({ depotId }: { depotId: number | null }) {
       )}
     >
       {(focus) =>
-        returns.isLoading ? (
-          showsGrid ? (
-            <ChartLoading>
-              <ReturnGrid months={MONTH_HEADS} rows={[{ key: "loading", label: "–", cells: MONTH_HEADS.map(() => null), total: null }]} totalLabel={t("Year")} />
-            </ChartLoading>
-          ) : (
-            <ChartLoading height={height} axis="columns" />
-          )
-        ) : showsGrid && returns.data ? (
+        showsGrid && returns.data ? (
           <ReturnGrid months={MONTH_HEADS} rows={returnRows(returns.data)} totalLabel={t("Year")} />
         ) : (
         <ColumnChart

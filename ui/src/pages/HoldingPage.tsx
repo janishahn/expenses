@@ -275,10 +275,9 @@ function PriceCard({
         ...BOOKING_ENTRIES.filter((entry) => plot?.markers.some((marker) => marker.group === entry.key)),
       ]}
       empty={keepsFrame ? undefined : empty}
+      loading={keepsFrame && !plot ? <ChartLoading height={height} text={empty} /> : undefined}
       table={() => (
-        keepsFrame && !plot ? (
-          <ChartLoading height={height} text={empty} />
-        ) : plot ? (
+        plot ? (
           <ChartTable
             label={t("Prices")}
             columns={costValues ? [t("Date"), t("Price"), t("Average cost"), t("Bookings")] : [t("Date"), t("Price"), t("Bookings")]}
@@ -296,9 +295,7 @@ function PriceCard({
       )}
     >
       {(focus) =>
-        keepsFrame && !plot ? (
-          <ChartLoading height={height} text={empty} />
-        ) : plot ? (
+        plot ? (
           <LineChart
             labels={plot.labels}
             ticks={plot.ticks}
