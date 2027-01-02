@@ -755,6 +755,7 @@ function HoldingPage() {
   const holdings = useHoldings(depotId)
   const allBookings = useBookings({ instrumentId })
   const depots = useDepots()
+  const isDesktop = useIsDesktop()
   const realized = useQuery({
     queryKey: [...PORTFOLIO_KEY, "realized-gains", depotId],
     queryFn: () => apiFetch<PortfolioRealizedGains>(`/api/portfolio/realized-gains${scope}`),
@@ -773,7 +774,7 @@ function HoldingPage() {
   })
 
   const scopeRow =
-    depotId !== null && depots.data ? (
+    !isDesktop && depotId !== null && depots.data ? (
       <ViewRow>
         <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
       </ViewRow>

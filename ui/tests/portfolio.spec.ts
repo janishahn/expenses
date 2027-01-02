@@ -163,9 +163,8 @@ test.describe("Portfolio", () => {
 
     await page.goto("/portfolio")
     await expect(metric(page, "Value")).toContainText(euros(holding.value_cents))
-    await page.getByRole("button", { name: "All depots" }).click()
-    await expect(page.getByRole("menuitem", { name: "Manage depots…" })).toBeVisible()
-    await page.getByRole("menuitemcheckbox", { name: "Ideas (paper)" }).click()
+    const sidebar = page.getByRole("complementary", { name: "Application navigation" })
+    await sidebar.getByRole("link", { name: "Ideas (paper)" }).click()
     await expect(page).toHaveURL(/depot=\d+/)
     const ideas = new URL(page.url()).searchParams.get("depot")
     const scoped = (await (await request.get(`/api/portfolio/holdings?depot_id=${ideas}`)).json()) as { value_cents: number }

@@ -45,7 +45,7 @@ struct YearSummaryView: View {
             _ = await (year, returns)
         }
         .navigationTitle("Year Summary")
-        .navigationSubtitle(String(shown?.year ?? year))
+        .navigationSubtitle(subtitle)
         .expensesScreenStyle()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -84,6 +84,9 @@ struct YearSummaryView: View {
         .task(id: model.portfolio.revision) {
             await loadReturns()
         }
+        .task(id: model.portfolio.revision) {
+            await model.loadDepots()
+        }
         .portfolioCSVExporter($export)
         .failureAlert(AppLanguage.text("Couldn't export the CSV"), message: $failure)
     }
@@ -93,6 +96,11 @@ struct YearSummaryView: View {
             return nil
         }
         return summary
+    }
+
+    private var subtitle: String {
+        let year = String(shown?.year ?? year)
+        return DepotScopeMenu.offers(model.depotList) ? "\(year), \(AppLanguage.text("All real depots"))" : year
     }
 
     private func loadYear() async {

@@ -84,7 +84,7 @@ struct PortfolioOverviewView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Portfolio")
-            .navigationSubtitle(subtitle)
+            .portfolioSubtitle(subtitle)
             .expensesScreenStyle()
             .toolbar {
                 toolbar
@@ -293,13 +293,17 @@ struct PortfolioOverviewView: View {
     private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if showsScope {
-                DepotScopeMenu(depots: model.depotList, scope: Binding(get: { model.depotScope }, set: { model.depotScope = $0 }))
+                DepotScopeMenu(depots: model.depotList, scope: Bindable(model).depotScope)
             }
             if !isEmpty {
-                Button("Import", systemImage: "square.and.arrow.down") {
-                    navigator.importStatements(depotID: scope)
+                Button("Add Booking", systemImage: "plus") {
+                    navigator.addBooking(preferredDepotID: scope)
                 }
                 Menu {
+                    Button("Import Statements", systemImage: "square.and.arrow.down") {
+                        navigator.importStatements(depotID: scope)
+                    }
+                    Divider()
                     HideAmountsButton()
                 } label: {
                     Label("More", systemImage: "ellipsis")
@@ -386,7 +390,7 @@ struct PortfolioOverviewView: View {
 
     private func loadHoldings() async {
         let scope = scope
-        async let depots: Void = model.loadDepots()
+        async let depots = model.loadDepots()
         async let holdings = model.chart { try await $0.portfolioHoldings(depotID: scope, token: $1) }
         async let derived = model.chart { try await $0.portfolioDerivedEntries(depotID: scope, token: $1) }
         async let bookings = model.chart { try await $0.portfolioTransactions(limit: 1, token: $1) }

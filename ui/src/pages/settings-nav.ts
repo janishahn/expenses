@@ -28,6 +28,11 @@ export function adminSectionOf(path: string): AdminSectionKey {
   return ADMIN_SECTIONS.includes(segment as AdminSectionKey) ? (segment as AdminSectionKey) : "health"
 }
 
+export function settingsSectionAt({ pathname, search }: { pathname: string; search: string }): string {
+  if (pathname.startsWith("/settings")) return pathname.split("/")[2] || "account"
+  return adminSectionOf(pathname === "/admin/elevate" ? (new URLSearchParams(search).get("redirect") ?? "/admin") : pathname)
+}
+
 export function useSettingsGroups(): SettingsGroup[] {
   const { user, aiFeatures } = useAuth()
   const modules = useModules()

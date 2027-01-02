@@ -5,7 +5,7 @@ struct PortfolioActivityView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.portfolioNavigator) private var navigator
 
-    @State private var filter: PortfolioActivityFilter
+    @State private var ownFilter: PortfolioActivityFilter
     @State private var ledger: Result<ActivityLedger, APIErrorInfo>?
     @State private var refreshFailure: APIErrorInfo?
     @State private var splits: [Int: PortfolioSplit] = [:]
@@ -19,8 +19,32 @@ struct PortfolioActivityView: View {
     @State private var committed = 0
     @State private var failure: String?
 
-    init(filter: PortfolioActivityFilter = PortfolioActivityFilter()) {
-        _filter = State(initialValue: filter)
+    private let followsDepotScope: Bool
+
+    init() {
+        _ownFilter = State(initialValue: PortfolioActivityFilter())
+        followsDepotScope = true
+    }
+
+    init(filter: PortfolioActivityFilter) {
+        _ownFilter = State(initialValue: filter)
+        followsDepotScope = false
+    }
+
+    private var filter: PortfolioActivityFilter {
+        get {
+            var filter = ownFilter
+            if followsDepotScope {
+                filter.depotID = model.depotScope
+            }
+            return filter
+        }
+        nonmutating set {
+            ownFilter = newValue
+            if followsDepotScope {
+                model.depotScope = newValue.depotID
+            }
+        }
     }
 
     var body: some View {
@@ -43,9 +67,9 @@ struct PortfolioActivityView: View {
             await load()
         }
         .navigationTitle("Activity")
-        .navigationSubtitle(subtitle)
+        .portfolioSubtitle(subtitle)
         .expensesScreenStyle()
-        .searchable(text: $filter.query, placement: .navigationBarDrawer(displayMode: .automatic))
+        .searchable(text: $ownFilter.query, placement: .navigationBarDrawer(displayMode: .automatic))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
@@ -57,10 +81,11 @@ struct PortfolioActivityView: View {
                 Button("Add Booking", systemImage: "plus") {
                     navigator.addBooking(preferredDepotID: filter.depotID)
                 }
-                Button("Import Statements", systemImage: "square.and.arrow.down") {
-                    navigator.importStatements(depotID: filter.depotID)
-                }
                 Menu {
+                    Button("Import Statements", systemImage: "square.and.arrow.down") {
+                        navigator.importStatements(depotID: filter.depotID)
+                    }
+                    Divider()
                     HideAmountsButton()
                 } label: {
                     Label("More", systemImage: "ellipsis")
@@ -78,7 +103,7 @@ struct PortfolioActivityView: View {
         }
         .sheet(isPresented: $presentingFilters) {
             if let ledger = loaded {
-                ActivityFilterSheet(filter: $filter, years: ledger.years, depots: ledger.depots, instruments: ledger.instruments)
+                ActivityFilterSheet(filter: Binding(get: { filter }, set: { filter = $0 }), years: ledger.years, depots: ledger.depots, instruments: ledger.instruments)
             }
         }
         .sheet(item: $openSnapshot) { snapshot in
@@ -258,21 +283,24 @@ struct PortfolioActivityView: View {
     }
 
     private var depots: [PortfolioAccount] {
-        loaded?.depots ?? []
+        loaded?.depots ?? model.depotList
     }
 
     private var subtitle: String {
-        var parts = [filter.year.map(String.init) ?? AppLanguage.text("All time")]
-        if let kind = filter.kind {
-            parts.append(kind.label)
-        }
+        var parts: [String] = []
         if let depotID = filter.depotID {
             parts.append(depots.depotName(depotID))
+        }
+        if let year = filter.year {
+            parts.append(String(year))
+        }
+        if let kind = filter.kind {
+            parts.append(kind.label)
         }
         if let instrumentID = filter.instrumentID, let instrument = loaded?.instruments.first(where: { $0.id == instrumentID }) {
             parts.append(instrument.displayName)
         }
-        return parts.joined(separator: ", ")
+        return parts.isEmpty ? AppLanguage.text("All time") : parts.joined(separator: ", ")
     }
 
     private var needsSplits: Bool {
@@ -290,7 +318,7 @@ struct PortfolioActivityView: View {
         let load = loads
         let result = await model.chart { client, token in
             async let bookings = client.portfolioTransactions(token: token)
-            let depots = try await client.portfolioAccounts(token: token)
+            let depots = try await model.loadDepots().get()
             let corrections = try await withThrowingTaskGroup(of: (Int, [PortfolioSnapshot], [PortfolioDerivedEntry]).self) { group in
                 for (index, depot) in depots.enumerated() {
                     group.addTask {

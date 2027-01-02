@@ -17,7 +17,7 @@ const yieldText = (ratio: number | null) => (ratio != null ? formatPercent(ratio
 
 const DAY = 86_400_000
 
-export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
+export function DividendIncome({ data, depotId }: { data: PortfolioDividendIncome; depotId: number | null }) {
   const navigate = useNavigate()
   if (!data.gross_cents && !data.holdings.length) return null
   const sold = data.gross_cents - data.holdings.reduce((sum, holding) => sum + holding.received_gross_cents, 0)
@@ -38,7 +38,7 @@ export function DividendIncome({ data }: { data: PortfolioDividendIncome }) {
             key={holding.instrument.id}
             {...COLUMNS}
             label={instrumentName(holding.instrument)}
-            onOpen={() => navigate(holdingPath(holding.instrument.id))}
+            onOpen={() => navigate(holdingPath(holding.instrument.id, depotId))}
           >
             <InstrumentGlyph instrument={holding.instrument} />
             <Cell strong>{instrumentName(holding.instrument)}</Cell>

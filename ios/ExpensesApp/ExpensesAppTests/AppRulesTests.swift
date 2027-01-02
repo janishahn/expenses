@@ -226,4 +226,46 @@ final class AppRulesTests: XCTestCase {
         }
         XCTAssertThrowsError(try decoder.decode(Date.self, from: Data(#""2026-5-17X""#.utf8)))
     }
+
+    func testPortfolioPagesOpenInTheirOwnTabThenInPortfoliosThenInMore() {
+        let both = AppModules(expenses: true, portfolio: true)
+        let alone = AppModules(expenses: false, portfolio: true)
+        let rows: [([AppDestination], AppModules, [AppDestination], AppDestination)] = [
+            ([.dashboard, .transactions], both, [.portfolio], .more),
+            ([.dashboard, .portfolio], both, [], .portfolio),
+            ([.dashboard, .portfolioDividends], both, [.portfolio], .portfolioDividends),
+            ([.portfolio, .portfolioDividends], both, [], .portfolioDividends),
+            ([.portfolio, .portfolioActivity], alone, [.portfolioDividends, .portfolioYear], .more),
+        ]
+        for (tabs, modules, listed, dividends) in rows {
+            XCTAssertEqual(AppDestination.portfolioRows(tabs: tabs, modules: modules), listed, "\(tabs)")
+            XCTAssertEqual(AppDestination.portfolioDividends.tab(in: tabs, modules: modules), dividends, "\(tabs)")
+        }
+        XCTAssertEqual(AppDestination.recurring.tab(in: [.portfolio], modules: both), .more)
+    }
+
+    func testDividendsCountTheChosenDepotOrEveryRealOne() {
+        func depot(_ id: Int, _ kind: PortfolioAccountKind) -> PortfolioAccount {
+            PortfolioAccount(id: id, name: "Depot \(id)", institution: nil, archivedAt: nil, kind: kind)
+        }
+        func dividend(_ id: Int, depotID: Int) -> PortfolioTransaction {
+            PortfolioTransaction(
+                id: id, accountID: depotID, kind: .dividend, occurredOn: PortfolioDay.date("2026-05-17")!, instrument: nil,
+                quantityE8: nil, priceMicros: nil, grossCents: 100, feeCents: 0, taxCents: 0, netCents: 100,
+                splitNumerator: nil, splitDenominator: nil, carriedCostCents: nil, carriedAcquiredOn: nil,
+                source: .manual, note: nil, createdAt: .now
+            )
+        }
+        let rows: [(Int?, [Int])] = [(nil, [1, 2]), (1, [1]), (3, [3])]
+        for (depotID, expected) in rows {
+            let page = DividendsPage(
+                dividends: PortfolioDividends(months: [], instruments: []),
+                feesTaxes: PortfolioFeesTaxes(years: []),
+                bookings: [1, 2, 3].map { dividend($0, depotID: $0) },
+                depots: [depot(1, .real), depot(2, .real), depot(3, .paper)],
+                depotID: depotID
+            )
+            XCTAssertEqual(page.payments(in: 2026).map(\.id), expected, "\(String(describing: depotID))")
+        }
+    }
 }

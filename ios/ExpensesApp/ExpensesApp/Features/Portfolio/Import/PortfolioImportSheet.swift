@@ -126,7 +126,7 @@ struct PortfolioImportSheet: View {
         .portfolioCSVExporter($template)
         .sensoryFeedback(.success, trigger: imported)
         .task {
-            async let depots: Void = model.loadDepots()
+            async let depots = model.loadDepots()
             async let bookings = model.chart { try await $0.portfolioTransactions(token: $1) }
             let (_, loaded) = await (depots, bookings)
             if case .success(let list) = loaded {

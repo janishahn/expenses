@@ -96,7 +96,8 @@ extension AppModel {
         }
     }
 
-    func loadDepots() async {
+    @discardableResult
+    func loadDepots() async -> Result<[PortfolioAccount], APIErrorInfo> {
         let state = portfolio
         state.depotLoads += 1
         let load = state.depotLoads
@@ -104,6 +105,7 @@ extension AppModel {
         if state === portfolio, load == state.depotLoads {
             state.setDepots(result)
         }
+        return result
     }
 
     func portfolioWrite<Response>(

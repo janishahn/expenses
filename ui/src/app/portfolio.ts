@@ -108,6 +108,15 @@ export function likelyDepot(
   return real.find((account) => account.id === latest)?.id ?? real[0]?.id ?? null
 }
 
+export function sortedDepots(depots: PortfolioAccount[]): PortfolioAccount[] {
+  const rank = (depot: PortfolioAccount) => (depot.kind === "paper" ? 2 : 0) + (depot.archived_at ? 1 : 0)
+  return [...depots].sort((a, b) => rank(a) - rank(b))
+}
+
+export function canChooseDepot(depots: PortfolioAccount[], depotId: number | null): boolean {
+  return depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
+}
+
 export function holdingPath(instrumentId: number, depotId: number | null = null): string {
   return `/portfolio/holdings/${instrumentId}${depotId === null ? "" : `?depot=${depotId}`}`
 }

@@ -55,6 +55,17 @@ enum AppDestination: String, CaseIterable, Identifiable {
         return Array(([.portfolio] + chosen).prefix(4))
     }
 
+    static func portfolioRows(tabs: [AppDestination], modules: AppModules) -> [AppDestination] {
+        (modules.expenses ? [.portfolio] : portfolioPages).filter { !tabs.contains($0) }
+    }
+
+    func tab(in tabs: [AppDestination], modules: AppModules) -> AppDestination {
+        if tabs.contains(self) {
+            return self
+        }
+        return modules.expenses && Self.portfolioPages.contains(self) && tabs.contains(.portfolio) ? .portfolio : .more
+    }
+
     init?(phoneTab: PhoneTab) {
         switch phoneTab {
         case .dashboard: self = .dashboard

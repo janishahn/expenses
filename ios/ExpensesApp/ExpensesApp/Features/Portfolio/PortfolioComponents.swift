@@ -365,3 +365,18 @@ extension AppModel {
         amountsHidden ? AppLanguage.text("Hidden amount") : AppFormatters.signedEuros(cents, decimals: decimals)
     }
 }
+
+extension View {
+    func portfolioSubtitle(_ subtitle: String) -> some View {
+        navigationSubtitle(subtitle)
+            .toolbar {
+                ToolbarItem(placement: .subtitle) {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 120, alignment: .leading)
+                }
+            }
+    }
+}

@@ -19,11 +19,13 @@ import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
 import { Menu, MenuItem } from "../components/ui/Menu"
-import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { Property, PropertyList } from "../components/ui/PropertyList"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { buildSearchParams } from "../lib/searchParams"
+import { RealDepotsNote } from "./DepotScope"
+import { PortfolioPanel } from "./PortfolioPanel"
 
 const KIND_COLUMNS: Columns = {
   columns: "minmax(0, 1fr) 64px 140px 140px 140px",
@@ -237,20 +239,21 @@ function YearSummaryPage() {
         nextDisabled={year >= lastYear}
         onStep={(direction) => setSearchParams(buildSearchParams(searchParams, { year: String(year + direction) }), { replace: true })}
       />
+      <RealDepotsNote />
     </ViewRow>
   )
   if (summary.isLoading) {
     return (
-      <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
+      <PortfolioPanel title={t("Year summary")} actions={actions} viewRow={viewRow}>
         <LoadingBody label={t("Loading the year…")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
   if (!summary.data) {
     return (
-      <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
+      <PortfolioPanel title={t("Year summary")} actions={actions} viewRow={viewRow}>
         <ErrorBody message={t("Unable to load the year summary.")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
   const data = summary.data
@@ -287,7 +290,7 @@ function YearSummaryPage() {
   const taxes: Metric = { label: t("Taxes"), value: <Amount cents={data.taxes.total_cents} kind={data.taxes.total_cents < 0 ? "signed" : "balance"} /> }
 
   return (
-    <Panel title={t("Year summary")} actions={actions} viewRow={viewRow}>
+    <PortfolioPanel title={t("Year summary")} actions={actions} viewRow={viewRow}>
       {isDesktop ? <MetricStrip metrics={[gain, realized, dividends, taxes]} /> : <SummaryCard lead={gain} metrics={[realized, dividends, taxes]} details />}
       {data.value ? <YearValue value={data.value} /> : null}
       <ByKind summary={data} />
@@ -296,7 +299,7 @@ function YearSummaryPage() {
         <Taxes summary={data} />
         <Fees summary={data} />
       </CardRow>
-    </Panel>
+    </PortfolioPanel>
   )
 }
 

@@ -4,6 +4,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { ChartPieSliceIcon } from "@phosphor-icons/react/ChartPieSlice"
 import { EyeIcon } from "@phosphor-icons/react/Eye"
 import { EyeSlashIcon } from "@phosphor-icons/react/EyeSlash"
+import { PlusIcon } from "@phosphor-icons/react/Plus"
 import { UploadSimpleIcon } from "@phosphor-icons/react/UploadSimple"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { apiFetch } from "../app/api"
@@ -21,6 +22,7 @@ import { formatAmountTick, formatCount, formatFromTo, formatPercent, formatPerce
 import {
   INSTRUMENT_KIND_LABEL,
   PORTFOLIO_KEY,
+  canChooseDepot,
   changeDay,
   unpricedText,
   dayChangePercent,
@@ -50,7 +52,7 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState, Status } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, AmountPrefix, Cell, HeadToggle, List, ListHead, Row, type Columns } from "../components/ui/LedgerRow"
-import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, ViewRow } from "../components/ui/Panel"
 import { ChartRangeControl, SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { Term } from "../components/ui/Term"
@@ -67,6 +69,7 @@ import { VALUE_RANGE_OPTIONS, dayAxis, formatPointTime, sinceDay, thinned, timeA
 import { Price } from "./Price"
 import { TagAllocation } from "./TagAllocation"
 import { trySetStorageItem } from "../lib/storage"
+import { PortfolioPanel } from "./PortfolioPanel"
 
 function holdingColumns(allDepots: boolean, withRange: boolean): Columns {
   const range = withRange ? " 96px" : ""
@@ -1012,7 +1015,7 @@ function useOverviewRow(depots: PortfolioAccount[] | undefined, depotId: number 
     const shown = valueWindow("custom", current.get("from"), current.get("to"))
     setParams({ from: shown.start, to: shown.end, ...changes })
   }
-  const chooseDepot = depots.length > 1 || depotId !== null || depots.some((depot) => depot.kind === "paper")
+  const chooseDepot = !isDesktop && canChooseDepot(depots, depotId)
   const scope =
     chooseDepot || range === "custom" ? (
       <>
@@ -1027,12 +1030,22 @@ function useOverviewRow(depots: PortfolioAccount[] | undefined, depotId: number 
 }
 
 function PortfolioPage() {
+  const { depotId } = useDepotScope()
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+      <PortfolioContent onAdd={() => setAdding(true)} />
+      {adding ? <BookingDialog preferredDepot={depotId} onClose={() => setAdding(false)} /> : null}
+    </>
+  )
+}
+
+function PortfolioContent({ onAdd }: { onAdd: () => void }) {
   const hidden = usePrivacy()
   const depots = useDepots()
   const { depotId, setDepotId } = useDepotScope()
   const holdings = useHoldings(depotId)
   const bookings = useBookings({ limit: 1 })
-  const [adding, setAdding] = useState(false)
   const isDesktop = useIsDesktop()
   const openImport = useOpenImport()
   const { viewRow, rowPending } = useOverviewRow(depots.data, depotId, setDepotId)
@@ -1055,43 +1068,43 @@ function PortfolioPage() {
   )
   const actions = (
     <>
-      {importButton}
       {privacyToggle}
+      {importButton}
+      <Button variant="primary" icon={PlusIcon} aria-label={t("Add booking")} onClick={onAdd}>{isDesktop ? t("Add booking") : t("Add")}</Button>
     </>
   )
   if (loading) {
     return (
-      <Panel title={t("Portfolio")} actions={actions} viewRow={shownDepot === undefined ? undefined : viewRow}>
+      <PortfolioPanel title={t("Portfolio")} actions={actions} viewRow={shownDepot === undefined ? undefined : viewRow}>
         <LoadingBody label={t("Loading portfolio…")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
   if (!depots.data || holdings.error || !holdings.data || bookings.error || !bookings.data) {
     return (
-      <Panel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
+      <PortfolioPanel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
         <ErrorBody message={t("Unable to load the portfolio.")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
   if (depotId === null && !bookings.data.length && !holdings.data.holdings.length && !holdings.data.unpriced.length) {
-    const paperScope = depots.data.some((depot) => depot.kind === "paper") ? (
+    const paperScope = !isDesktop && depots.data.some((depot) => depot.kind === "paper") ? (
       <ViewRow>
         <DepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
       </ViewRow>
     ) : undefined
     return (
-      <Panel title={t("Portfolio")} viewRow={paperScope}>
+      <PortfolioPanel title={t("Portfolio")} viewRow={paperScope}>
         <EmptyState
           icon={ChartPieSliceIcon}
           action={
             <>
               <PortfolioImportDrop />
-              <Button onClick={() => setAdding(true)}>{t("Add booking")}</Button>
+              <Button onClick={onAdd}>{t("Add booking")}</Button>
             </>
           }
         >{t("No bookings yet")}</EmptyState>
-        {adding ? <BookingDialog onClose={() => setAdding(false)} /> : null}
-      </Panel>
+      </PortfolioPanel>
     )
   }
 
@@ -1167,7 +1180,7 @@ function Overview({
     />
   )
   return (
-    <Panel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
+    <PortfolioPanel title={t("Portfolio")} actions={actions} viewRow={viewRow}>
       <Headline range={range} since={since} holdings={data} performance={performance} note={note} />
       <Pair>
         <ValueCard
@@ -1203,7 +1216,7 @@ function Overview({
         </Pair>
       )}
       {comparing ? <CompareDialog current={comparison} onClose={() => setComparing(false)} /> : null}
-    </Panel>
+    </PortfolioPanel>
   )
 }
 

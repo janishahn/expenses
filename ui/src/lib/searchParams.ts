@@ -45,3 +45,16 @@ export function buildCustomPeriodSearchParams(
     ...updates,
   })
 }
+
+export const PERIOD_PARAMS = ["period", "start", "end"]
+
+export function keepSearchParams(search: string, keys: string[]): string {
+  const input = new URLSearchParams(search)
+  const output = new URLSearchParams()
+  for (const key of keys) {
+    const value = input.get(key)
+    if (value) output.set(key, value)
+  }
+  const query = output.toString()
+  return query ? `?${query}` : ""
+}

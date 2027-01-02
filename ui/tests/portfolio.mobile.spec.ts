@@ -87,7 +87,7 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "More" }).click()
     const more = page.getByRole("dialog", { name: "More" })
     await expect(more.getByRole("link", { name: "Transactions", exact: true })).toBeVisible()
-    await expect(more.getByRole("link", { name: "Activity", exact: true })).toBeVisible()
+    await expect(more.getByRole("link", { name: "Activity", exact: true })).toHaveCount(0)
     await page.keyboard.press("Escape")
     await expect(more).toBeHidden()
 
@@ -96,6 +96,11 @@ test.describe("Portfolio (mobile)", () => {
     await setModules(request, csrfToken, { expenses_enabled: false })
     await page.reload()
     await expect(tabLinks(page)).toHaveText(["Portfolio", "Dividends"])
+    const scope = await createDepot(request, csrfToken, "First")
+    await page.goto(`/portfolio?depot=${scope}`)
+    await tabLinks(page).filter({ hasText: "Dividends" }).tap()
+    await expect(page).toHaveURL(new RegExp(`/portfolio/dividends\\?depot=${scope}$`))
+    await page.goto("/settings/appearance")
     await setModules(request, csrfToken, { expenses_enabled: true })
     await page.reload()
 
@@ -224,6 +229,12 @@ test.describe("Portfolio (mobile)", () => {
     await page.getByRole("button", { name: "Ideas (paper)" }).click()
     await expect(page.getByRole("list", { name: "Holdings" }).getByRole("listitem")).toHaveCount(1)
     await expectFitsThePhone(page)
+    const scope = new URL(page.url()).searchParams.get("depot")
+    await page.getByRole("heading", { name: "Portfolio", level: 1 }).getByRole("button").tap()
+    await page.getByRole("dialog", { name: "Portfolio sections" }).getByRole("button", { name: "Dividends" }).tap()
+    await expect(page.getByRole("heading", { name: "Dividends", level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/portfolio/dividends\\?depot=${scope}$`))
+    await expect(page.getByRole("button", { name: "Ideas (paper)" })).toBeVisible()
 
     const saleYear = saleDate.slice(0, 4)
     await page.goto(`/portfolio/activity?year=${saleYear}&kind=sell&q=DE0005933931`)

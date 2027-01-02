@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var paths: [AppDestination: NavigationPath] = [:]
     @State private var transactionsSelecting = false
     @State private var budgetsMonth = CalendarMonth.current
+    @State private var portfolioPage = AppDestination.portfolio
 
     private var tabs: [AppDestination] {
         AppDestination.tabs(stored: model.currentUser?.phoneTabs, modules: model.modules, aiFeatures: model.aiFeatures)
@@ -46,6 +47,7 @@ struct RootView: View {
             paths = [:]
             transactionsSelecting = false
             budgetsMonth = .current
+            portfolioPage = .portfolio
         }
     }
 
@@ -66,9 +68,10 @@ struct RootView: View {
 
     private var primaryTabs: some View {
         TabView(selection: Binding(get: { shownTab }, set: { selectedTab = $0 })) {
-            ForEach(tabs) { destination in
+            ForEach(Array(tabs.enumerated()), id: \.offset) { _, destination in
                 Tab(destination.title, systemImage: destination.systemImage, value: destination) {
-                    stack(destination) { destinationView(destination, path: path(destination)) }
+                    stack(destination) { destinationView(tabRoot(destination), path: path(destination)) }
+                        .id(destination)
                 }
             }
 
@@ -77,6 +80,9 @@ struct RootView: View {
             }
         }
         .environment(\.openAppPage, OpenAppPage(open: openPage))
+        .onChange(of: tabRoot(.portfolio)) {
+            paths[.portfolio] = nil
+        }
     }
 
     private var shownTab: AppDestination {
@@ -84,6 +90,10 @@ struct RootView: View {
             return selectedTab
         }
         return tabs.first ?? .more
+    }
+
+    private func tabRoot(_ tab: AppDestination) -> AppDestination {
+        tab == .portfolio && portfolioPage.tab(in: tabs, modules: model.modules) == .portfolio ? portfolioPage : tab
     }
 
     private func path(_ destination: AppDestination) -> Binding<NavigationPath> {
@@ -123,17 +133,36 @@ struct RootView: View {
 
     private func open(_ destination: AppDestination, then routes: [any Hashable] = []) {
         transactionsSelecting = false
-        if tabs.contains(destination) {
+        let tab = destination.tab(in: tabs, modules: model.modules)
+        if tab != .more {
             var path = NavigationPath()
             routes.forEach { path.append($0) }
-            paths[destination] = path
-            selectedTab = destination
+            if tab == .portfolio {
+                portfolioPage = destination
+            }
+            paths[tab] = path
+            selectedTab = tab
         } else {
             var path = shownTab == .more ? paths[.more] ?? NavigationPath() : NavigationPath()
             path.append(destination)
             routes.forEach { path.append($0) }
             paths[.more] = path
             selectedTab = .more
+        }
+    }
+
+    private func switchPortfolioPage(to page: AppDestination) {
+        guard shownTab == .more, page.tab(in: tabs, modules: model.modules) == .more else {
+            open(page)
+            return
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            var path = paths[.more] ?? NavigationPath()
+            path.removeLast()
+            path.append(page)
+            paths[.more] = path
         }
     }
 
@@ -167,12 +196,16 @@ struct RootView: View {
             ForecastView()
         case .portfolio:
             PortfolioOverviewView()
+                .portfolioTitleMenu(offered: model.modules.expenses, page: .portfolio, open: switchPortfolioPage)
         case .portfolioActivity:
             PortfolioActivityView()
+                .portfolioTitleMenu(offered: model.modules.expenses, page: .portfolioActivity, open: switchPortfolioPage)
         case .portfolioDividends:
             DividendsView()
+                .portfolioTitleMenu(offered: model.modules.expenses, page: .portfolioDividends, open: switchPortfolioPage)
         case .portfolioYear:
             YearSummaryView()
+                .portfolioTitleMenu(offered: model.modules.expenses, page: .portfolioYear, open: switchPortfolioPage)
         case .uncategorized:
             UncategorizedView()
         case .whatIf:
@@ -213,7 +246,10 @@ struct RootView: View {
                     moreDestinationSection(nil, destinations: [.uncategorized])
                 }
                 moreDestinationSection(nil, destinations: [.dashboard, .transactions, .budgets, .insights].filter(others.contains))
-                moreDestinationSection(AppLanguage.text("Portfolio"), destinations: AppDestination.portfolioPages.filter(others.contains))
+                moreDestinationSection(
+                    model.modules.expenses ? nil : AppLanguage.text("Portfolio"),
+                    destinations: model.modules.portfolio ? AppDestination.portfolioRows(tabs: tabs, modules: model.modules) : []
+                )
                 moreDestinationSection(AppLanguage.text("Manage"), destinations: AppDestination.manage.filter(others.contains))
                 moreDestinationSection(AppLanguage.text("Tools"), destinations: ([.forecast] + AppDestination.tools).filter(others.contains))
                 moreDestinationSection(nil, destinations: model.identity?.user?.isAdmin == true ? [.settings, .admin] : [.settings])
@@ -260,6 +296,27 @@ struct RootView: View {
             .dark
         default:
             nil
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func portfolioTitleMenu(offered: Bool, page: AppDestination, open: @escaping (AppDestination) -> Void) -> some View {
+        if offered {
+            toolbarTitleMenu {
+                Picker("Page", selection: Binding(get: { page }, set: open)) {
+                    ForEach(AppDestination.portfolioPages) { page in
+                        Label(page == .portfolio ? AppLanguage.text("Overview") : page.title, systemImage: page.systemImage)
+                            .tag(page)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarRole(.editor)
+        } else {
+            self
         }
     }
 }

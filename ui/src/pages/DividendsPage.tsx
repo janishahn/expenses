@@ -9,7 +9,7 @@ import type { PortfolioAccount, PortfolioDividendIncome, PortfolioDividends, Por
 import { formatAmountTick, formatComparisonWindow, formatCount } from "../app/format"
 import { setPrivacy, usePrivacy } from "../app/privacy"
 import { term } from "../app/terms"
-import { PORTFOLIO_KEY, depotName, instrumentName, localIsoDate, useBookings, useDepots } from "../app/portfolio"
+import { PORTFOLIO_KEY, depotName, instrumentName, localIsoDate, useBookings, useDepotScope, useDepots } from "../app/portfolio"
 import { shortDateLabel } from "../app/transactions"
 import { Amount } from "../components/ui/Amount"
 import { Button, IconButton } from "../components/ui/Button"
@@ -20,14 +20,16 @@ import { DayBand } from "../components/ui/DayBand"
 import { EmptyState } from "../components/ui/EmptyState"
 import { useIsDesktop } from "../components/ui/layout-state"
 import { AmountCell, Cell, List, Row, type Columns } from "../components/ui/LedgerRow"
-import { ErrorBody, LoadingBody, Panel, ViewRow } from "../components/ui/Panel"
+import { ErrorBody, LoadingBody, ViewRow } from "../components/ui/Panel"
 import { WeekStepper } from "../components/ui/PeriodControl"
 import { SegmentedControl } from "../components/ui/SegmentedControl"
 import { MetricStrip, Sheet, SummaryCard, type Metric } from "../components/ui/Sheet"
 import { categoryColor } from "../components/ui/tokens"
 import { buildSearchParams } from "../lib/searchParams"
 import { BookingDialog, BookingMenuItems, type BookingDraft } from "./BookingDialog"
+import { PhoneDepotScope } from "./DepotScope"
 import { DividendIncome } from "./DividendIncome"
+import { PortfolioPanel } from "./PortfolioPanel"
 
 type Grouping = "month" | "year"
 
@@ -40,9 +42,10 @@ const PAYMENT_COLUMNS: Columns = {
   mobileColumns: "18px minmax(0, 1fr) auto",
 }
 
-function yearBounds(thisYear: number, dividends: PortfolioDividends | undefined, feesTaxes: PortfolioFeesTaxes | undefined) {
+function yearBounds(thisYear: number, requested: number, dividends: PortfolioDividends | undefined, feesTaxes: PortfolioFeesTaxes | undefined) {
   const years = [thisYear, ...(dividends?.months ?? []).map((month) => month.year), ...(feesTaxes?.years ?? []).map((entry) => entry.year)]
-  return { firstYear: Math.min(...years), lastYear: Math.max(...years) }
+  const [firstYear, lastYear] = [Math.min(...years), Math.max(...years)]
+  return { firstYear, lastYear, year: dividends && feesTaxes ? Math.min(Math.max(requested, firstYear), lastYear) : requested }
 }
 
 function previousWindow(year: number, today: string): { start: string; end: string } {
@@ -278,31 +281,40 @@ function Payments({
   )
 }
 
+function useDividendReports(depotId: number | null) {
+  const scope = depotId === null ? "" : `?depot_id=${depotId}`
+  const dividends = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "dividends", depotId],
+    queryFn: () => apiFetch<PortfolioDividends>(`/api/portfolio/dividends${scope}`),
+    placeholderData: undefined,
+  })
+  const feesTaxes = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "fees-and-taxes", depotId],
+    queryFn: () => apiFetch<PortfolioFeesTaxes>(`/api/portfolio/fees-and-taxes${scope}`),
+    placeholderData: undefined,
+  })
+  const income = useQuery({
+    queryKey: [...PORTFOLIO_KEY, "dividend-income", depotId],
+    queryFn: () => apiFetch<PortfolioDividendIncome>(`/api/portfolio/dividend-income${scope}`),
+    placeholderData: undefined,
+  })
+  return { dividends, feesTaxes, income }
+}
+
 function DividendsPage() {
   const isDesktop = useIsDesktop()
   const hidden = usePrivacy()
   const [searchParams, setSearchParams] = useSearchParams()
   const [grouping, setGrouping] = useState<Grouping>("month")
   const [editing, setEditing] = useState<{ booking?: PortfolioTransaction; draft?: BookingDraft } | null>(null)
-  const dividends = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "dividends"],
-    queryFn: () => apiFetch<PortfolioDividends>("/api/portfolio/dividends"),
-  })
-  const feesTaxes = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "fees-and-taxes"],
-    queryFn: () => apiFetch<PortfolioFeesTaxes>("/api/portfolio/fees-and-taxes"),
-  })
-  const income = useQuery({
-    queryKey: [...PORTFOLIO_KEY, "dividend-income"],
-    queryFn: () => apiFetch<PortfolioDividendIncome>("/api/portfolio/dividend-income"),
-  })
-  const bookings = useBookings()
   const depots = useDepots()
+  const { depotId, setDepotId } = useDepotScope()
+  const { dividends, feesTaxes, income } = useDividendReports(depotId)
+  const bookings = useBookings()
 
   const today = localIsoDate()
   const thisYear = Number(today.slice(0, 4))
-  const { firstYear, lastYear } = yearBounds(thisYear, dividends.data, feesTaxes.data)
-  const year = Math.min(Math.max(Number(searchParams.get("year")) || thisYear, firstYear), lastYear)
+  const { firstYear, lastYear, year } = yearBounds(thisYear, Number(searchParams.get("year")) || thisYear, dividends.data, feesTaxes.data)
 
   const privacyToggle = (
     <IconButton icon={hidden ? EyeIcon : EyeSlashIcon} label={hidden ? t("Show amounts") : t("Hide amounts")} aria-pressed={hidden} onClick={() => setPrivacy(!hidden)} />
@@ -316,27 +328,28 @@ function DividendsPage() {
         nextDisabled={year >= lastYear}
         onStep={(direction) => setSearchParams(buildSearchParams(searchParams, { year: String(year + direction) }), { replace: true })}
       />
+      <PhoneDepotScope depots={depots.data} depotId={depotId} onChange={setDepotId} />
     </ViewRow>
   )
   if (dividends.isLoading || feesTaxes.isLoading || bookings.isLoading || depots.isLoading) {
     return (
-      <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
+      <PortfolioPanel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
         <LoadingBody label={t("Loading dividends…")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
   if (!dividends.data || !feesTaxes.data || !bookings.data || !depots.data) {
     return (
-      <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
+      <PortfolioPanel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
         <ErrorBody message={t("Unable to load dividends.")} />
-      </Panel>
+      </PortfolioPanel>
     )
   }
 
-  const real = new Set(depots.data.filter((depot) => depot.kind === "real").map((depot) => depot.id))
-  const realBookings = bookings.data.filter((booking) => real.has(booking.account_id))
-  const inYear = realBookings.filter((booking) => booking.occurred_on.startsWith(String(year)))
-  const allDividends = realBookings.filter((booking) => booking.kind === "dividend")
+  const counted = new Set(depots.data.filter((depot) => (depotId === null ? depot.kind === "real" : depot.id === depotId)).map((depot) => depot.id))
+  const countedBookings = bookings.data.filter((booking) => counted.has(booking.account_id))
+  const inYear = countedBookings.filter((booking) => booking.occurred_on.startsWith(String(year)))
+  const allDividends = countedBookings.filter((booking) => booking.kind === "dividend")
   const yearMonths = dividends.data.months.filter((month) => month.year === year)
   const net = yearMonths.reduce((sum, month) => sum + month.net_cents, 0)
   const compared = previousWindow(year, today)
@@ -374,7 +387,7 @@ function DividendsPage() {
   }
 
   return (
-    <Panel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
+    <PortfolioPanel title={t("Dividends")} actions={privacyToggle} viewRow={viewRow}>
       {isDesktop ? (
         <MetricStrip metrics={[dividendsMetric, grossMetric, estimateMetric]} />
       ) : (
@@ -386,7 +399,7 @@ function DividendsPage() {
         year={year}
         data={breakdown(grouping, year, today, dividends.data.months, allDividends)}
       />
-      {income.data ? <DividendIncome data={income.data} /> : null}
+      {income.data ? <DividendIncome data={income.data} depotId={depotId} /> : null}
       <Payments
         year={year}
         payments={yearDividends}
@@ -394,8 +407,8 @@ function DividendsPage() {
         onOpen={(booking) => setEditing({ booking })}
         onAdd={() => setEditing({ draft: { kind: "dividend", occurred_on: year === thisYear ? today : `${year}-12-31` } })}
       />
-      {editing ? <BookingDialog booking={editing.booking} draft={editing.draft} onClose={() => setEditing(null)} /> : null}
-    </Panel>
+      {editing ? <BookingDialog booking={editing.booking} draft={editing.draft} preferredDepot={depotId} onClose={() => setEditing(null)} /> : null}
+    </PortfolioPanel>
   )
 }
 

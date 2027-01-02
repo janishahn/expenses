@@ -1,5 +1,6 @@
 import { t } from "../../i18n/messages"
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { CaretDownIcon } from "@phosphor-icons/react/CaretDown"
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useNavigationType } from "react-router-dom"
@@ -8,6 +9,7 @@ import { isServerUnreachable, subscribeServerReachability } from "../../app/api"
 import { Button, LinkButton } from "./Button"
 import { EmptyState } from "./EmptyState"
 import { useLoadingDelayElapsed } from "./layout-state"
+import { Menu } from "./Menu"
 import { ServerReceipt } from "./ServerReceipt"
 import s from "./kit.module.css"
 
@@ -17,6 +19,7 @@ const savedScrolls = new Map<string, number>()
 
 export function Panel({
   title,
+  titleMenu,
   parents,
   actions,
   viewRow,
@@ -25,6 +28,7 @@ export function Panel({
   children,
 }: {
   title: ReactNode
+  titleMenu?: { label: string; items: ReactNode }
   parents?: Crumb[]
   actions?: ReactNode
   viewRow?: ReactNode
@@ -76,6 +80,21 @@ export function Panel({
             ))}
             <h1 tabIndex={-1}>{title}</h1>
           </nav>
+        ) : titleMenu ? (
+          <h1 tabIndex={-1} className={s.titleMenu}>
+            <Menu
+              label={titleMenu.label}
+              align="start"
+              trigger={
+                <button type="button" className={s.titleTrigger}>
+                  <span className={s.navText}>{title}</span>
+                  <CaretDownIcon aria-hidden="true" />
+                </button>
+              }
+            >
+              {titleMenu.items}
+            </Menu>
+          </h1>
         ) : (
           <h1 tabIndex={-1}>{title}</h1>
         )}
