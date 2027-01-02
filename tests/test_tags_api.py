@@ -345,3 +345,52 @@ def test_renaming_deleting_or_merging_a_tag_moves_its_transactions_versions(
     )
     assert response.status_code == 200
     assert version(merged) != before
+
+
+def test_renaming_a_tag_keeps_the_rules_that_add_it(
+    api_client: TestClient, csrf_headers: dict[str, str]
+) -> None:
+    tag_id = api_client.post(
+        "/api/tags",
+        headers=csrf_headers,
+        json={"name": "Work", "is_hidden_from_budget": True},
+    ).json()["id"]
+    response = api_client.post(
+        "/api/rules",
+        headers=csrf_headers,
+        json={
+            "name": "Trains",
+            "match_type": "contains",
+            "match_value": "train",
+            "add_tags": ["Travel", "work"],
+            "enabled": True,
+            "priority": 1,
+        },
+    )
+    assert response.status_code == 200
+
+    response = api_client.put(
+        f"/api/tags/{tag_id}",
+        headers=csrf_headers,
+        json={"name": "Job", "is_hidden_from_budget": True},
+    )
+    assert response.status_code == 200
+
+    [rule] = api_client.get("/api/rules").json()["rules"]
+    assert rule["add_tags"] == ["Travel", "Job"]
+    response = api_client.post(
+        "/api/transactions",
+        headers=csrf_headers,
+        json={
+            "date": "2026-03-01",
+            "occurred_at": "2026-03-01T12:00:00",
+            "type": "expense",
+            "amount_cents": 500,
+            "title": "Train ticket",
+        },
+    )
+    assert response.status_code == 200
+    detail = api_client.get(f"/api/transactions/{response.json()['id']}").json()
+    assert sorted(detail["tags"]) == ["Job", "Travel"]
+    tags = api_client.get("/api/tags").json()["tags"]
+    assert sorted(tag["name"] for tag in tags) == ["Job", "Travel"]

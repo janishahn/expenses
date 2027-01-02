@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import { expect, test } from "./fixtures"
-import { createTransaction, createUncategorizedExpense, ensureCategory, getCsrfToken } from "./helpers"
+import { backdateTransaction, createTransaction, createUncategorizedExpense, ensureCategory, getCsrfToken } from "./helpers"
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -295,7 +295,7 @@ test.describe("Transactions Page", () => {
     expect(((await saved.json()) as { reimbursed_total_cents: number }).reimbursed_total_cents).toBe(4000)
   })
 
-  test("keeps one band per booking date when a row's time falls on another day", async ({ page, request }) => {
+  test("keeps one band per booking date when a row's time falls on another day", async ({ page, request, backend }) => {
     const token = await getCsrfToken(request)
     const expenseId = await ensureCategory(request, token, "expense", "E2E Bands")
     const marker = `daybands${Math.random().toString(36).slice(2).replace(/[0-9]/g, "")}`
@@ -312,7 +312,8 @@ test.describe("Transactions Page", () => {
         tags: [],
       })
     await add("late", localToday, `${localToday}T13:00:00`, 100)
-    await add("backdated", "2026-03-11", `${localToday}T12:30:00`, 1000)
+    const backdated = await add("backdated", localToday, `${localToday}T12:30:00`, 1000)
+    backdateTransaction(backend.dataDir, backdated, "2026-03-11")
     await add("early", localToday, `${localToday}T12:00:00`, 300)
     await add("march", "2026-03-11", "2026-03-11T09:00:00", 500)
 

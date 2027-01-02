@@ -2481,6 +2481,74 @@ def test_assistant_undo_leaves_expenses_in_trash_as_they_are() -> None:
         ).all() == [ids["train_id"]]
 
 
+def test_assistant_allocation_does_not_bring_back_an_earlier_one_over_the_limit() -> (
+    None
+):
+    with make_session() as session:
+        session.add(User(id=1, username="owner", password_hash="unused"))
+        ids = _seed_trip(session)
+        reader = _reader(session)
+        service = TransactionService(session, user_id=1)
+        reimbursements = ReimbursementService(session, user_id=1)
+        refund = session.get_one(Transaction, ids["refund_id"])
+        income_id = refund.category_id
+
+        def save_refund(kind: TransactionType, is_reimbursement: bool) -> None:
+            service.update(
+                refund.id,
+                TransactionIn(
+                    date=refund.date,
+                    occurred_at=refund.occurred_at,
+                    type=kind,
+                    is_reimbursement=is_reimbursement,
+                    amount_cents=refund.amount_cents,
+                    category_id=income_id
+                    if kind == TransactionType.income
+                    else ids["travel_id"],
+                    title="Trip refund",
+                ),
+            )
+
+        save_refund(TransactionType.income, True)
+        reimbursements.upsert_allocation(refund.id, ids["train_id"], 5_841)
+        service.soft_delete(ids["train_id"])
+        save_refund(TransactionType.expense, False)
+        save_refund(TransactionType.income, False)
+        service.restore(ids["train_id"])
+        other = _create_txn(
+            service,
+            title="Second refund",
+            amount_cents=5_841,
+            txn_date=date(2026, 6, 21),
+            category_id=income_id,
+            txn_type=TransactionType.income,
+            is_reimbursement=True,
+        )
+        reimbursements.upsert_allocation(other.id, ids["train_id"], 5_841)
+
+        def allocate():
+            return propose_allocate(
+                reader,
+                reimbursement_id=refund.id,
+                expense_ids=[ids["hotel_id"]],
+                split="amounts",
+                share_percent=0,
+                amounts_cents=[2_000],
+            )
+
+        with pytest.raises(ActionConflict, match='expense "Train".*116,82 €'):
+            _apply_proposal(session, allocate())
+        session.rollback()
+        assert reimbursements.reimbursed_total_for_expense(ids["train_id"]) == 5_841
+        assert reimbursements.reimbursed_total_for_expense(ids["hotel_id"]) == 0
+
+        for allocation in reimbursements.allocations_for_reimbursement(other.id):
+            reimbursements.delete_allocation(allocation.id)
+        _apply_proposal(session, allocate())
+        assert reimbursements.reimbursed_total_for_expense(ids["train_id"]) == 5_841
+        assert reimbursements.reimbursed_total_for_expense(ids["hotel_id"]) == 2_000
+
+
 def test_assistant_approvals_refuse_a_category_archived_since_the_card() -> None:
     with make_session() as session:
         session.add(User(id=1, username="owner", password_hash="unused"))

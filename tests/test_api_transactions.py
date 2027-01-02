@@ -1573,6 +1573,43 @@ def test_transaction_amounts_and_dates_are_bounded(
     assert create(amount_cents=1_000_000_000_000).status_code == 200
 
 
+def test_a_transaction_time_falls_on_its_date(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session
+) -> None:
+    body = {
+        "date": "2026-12-31",
+        "occurred_at": "2026-12-31T23:30:00",
+        "type": "expense",
+        "amount_cents": 100,
+        "title": "Fireworks",
+    }
+    next_day = {**body, "occurred_at": "2027-01-01T00:30:00"}
+
+    def create(data: dict):
+        return api_client.post("/api/transactions", headers=csrf_headers, json=data)
+
+    def save(data: dict) -> int:
+        return api_client.put(url, headers=csrf_headers, json=data).status_code
+
+    refused = create(next_day)
+    assert refused.status_code == 400
+    assert "same day" in refused.text
+    created = create(body)
+    assert created.status_code == 200
+    url = f"/api/transactions/{created.json()['id']}"
+    assert save(next_day) == 400
+    assert save({**next_day, "date": "2027-01-01"}) == 200
+
+    stored = db_session.get_one(Transaction, created.json()["id"])
+    stored.date = date(2026, 12, 31)
+    db_session.commit()
+    detail = api_client.get(url).json()
+    unchanged = {**body, "occurred_at": detail["occurred_at"], "title": "Renamed"}
+    assert detail["date"] == "2026-12-31"
+    assert save(unchanged) == 200
+    assert save({**unchanged, "occurred_at": "2027-01-01T00:45:00"}) == 400
+
+
 def test_default_periods_end_on_the_app_timezone_today(
     api_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

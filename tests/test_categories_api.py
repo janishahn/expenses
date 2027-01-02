@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from fastapi.testclient import TestClient
 
 from expenses.core.clock import local_today
-from expenses.db.models import RuleLLMSuggestion
+from expenses.db.models import Category, RuleLLMSuggestion, TransactionType
 from expenses.services.budgets import BudgetService
 
 
@@ -129,6 +129,36 @@ def test_update_category_duplicate_name_fails(
     )
     assert response.status_code == 400
     assert "already exists" in response.text
+
+
+def test_category_names_are_unique_in_any_case_beyond_ascii(
+    api_client: TestClient, csrf_headers: dict[str, str], db_session
+) -> None:
+    doctors = _create_category(api_client, csrf_headers, "Ärzte", "expense")
+    travel = _create_category(api_client, csrf_headers, "Travel", "expense")
+    _create_category(api_client, csrf_headers, "Ärzte", "income")
+
+    def rename(category_id: int, name: str, icon: str = "airplane") -> int:
+        return api_client.put(
+            f"/api/categories/{category_id}",
+            headers=csrf_headers,
+            json={"name": name, "icon": icon, "order": 0},
+        ).status_code
+
+    response = api_client.post(
+        "/api/categories",
+        headers=csrf_headers,
+        json={"name": "ärzte", "type": "expense", "order": 0},
+    )
+    assert response.status_code == 400
+    assert "already exists" in response.text
+    assert rename(travel, "Ärzte") == 400
+    assert rename(travel, "ärzte") == 400
+    assert rename(doctors, "ärzte") == 200
+
+    db_session.add(Category(user_id=1, name="ÄRZTE", type=TransactionType.expense))
+    db_session.commit()
+    assert rename(doctors, "ärzte", icon="heart") == 200
 
 
 def test_update_category_not_found(

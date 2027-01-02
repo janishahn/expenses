@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { createTransaction, ensureCategory, getCsrfToken } from "./helpers"
+import { backdateTransaction, createTransaction, ensureCategory, getCsrfToken } from "./helpers"
 
 type StoredTransaction = {
   title: string
@@ -139,12 +139,12 @@ test.describe("Transaction peek and full view", () => {
     expect((await fetchTransaction(request, id)).title).toBe(title)
   })
 
-  test("keeps the booking date and the exact time when another field changes", async ({ page, request }) => {
+  test("keeps the booking date and the exact time when another field changes", async ({ page, request, backend }) => {
     const token = await getCsrfToken(request)
     const categoryId = await ensureCategory(request, token, "expense", "E2E Keep Date")
     const title = `E2E Keep Date ${Date.now()}`
     const id = await createTransaction(request, token, {
-      date: "2026-03-20",
+      date: "2026-04-18",
       occurred_at: "2026-04-18T10:05:37.250731",
       type: "expense",
       amount_cents: 1234,
@@ -152,6 +152,7 @@ test.describe("Transaction peek and full view", () => {
       title,
       tags: [],
     })
+    backdateTransaction(backend.dataDir, id, "2026-03-20")
     const before = await fetchTransaction(request, id)
 
     await page.goto(peekUrl(title, id))

@@ -269,7 +269,7 @@ class RecurringRuleService:
             raise ValueError("Rule not found")
         if data.name is None and (rule.name or "").strip():
             raise RecurringRuleNameRequired("Name cannot be blank")
-        if data.category_id != rule.category_id:
+        if (data.category_id, data.type) != (rule.category_id, rule.type):
             category = self.session.get(Category, data.category_id)
             if not category or category.user_id != self.user_id:
                 raise ValueError("Category not found")
