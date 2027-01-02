@@ -123,6 +123,20 @@ test.describe("Navigation", () => {
     await expect(payments).toHaveCount(2)
     await primary.getByRole("link", { name: "Budgets" }).hover()
     await expect(page.getByRole("tooltip")).toHaveText("Budgets")
+    await primary.getByRole("link", { name: "Transactions", exact: true }).hover()
+    await expect(page.getByRole("tooltip")).toHaveText("Transactions")
+    const activity = (await sections.getByRole("link", { name: "Activity" }).boundingBox())!
+    await page.mouse.click(activity.x + 20, activity.y + activity.height / 2)
+    await expect(page).toHaveURL(/\/portfolio\/activity/)
+
+    await primary.getByRole("link", { name: "Dashboard", exact: true }).click()
+    await expect(sections).toHaveCount(0)
+    for (let presses = 0; presses < 20 && !(await primary.getByRole("link", { name: "Portfolio", exact: true }).evaluate((link) => link === document.activeElement)); presses++)
+      await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
+    await expect(sections).toBeVisible()
+    await page.mouse.move(700, 400)
+    await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0)
 
     await chooseAppMenuItem(page, "Settings")
     await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible()

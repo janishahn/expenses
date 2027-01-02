@@ -1,11 +1,11 @@
-import { useState, type ReactElement, type ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 import clsx from "clsx"
 import s from "./kit.module.css"
 
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
-    <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={400}>
+    <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={400} disableHoverableContent>
       {children}
     </TooltipPrimitive.Provider>
   )
@@ -22,13 +22,15 @@ export function Tooltip({
   side?: "top" | "bottom" | "left" | "right"
   disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
   return (
-    <TooltipPrimitive.Root open={open && !disabled} onOpenChange={setOpen}>
+    <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger
         asChild
+        onPointerMove={(event) => {
+          if (disabled) event.preventDefault()
+        }}
         onFocus={(event) => {
-          if (!event.currentTarget.matches(":focus-visible")) event.preventDefault()
+          if (disabled || !event.currentTarget.matches(":focus-visible")) event.preventDefault()
         }}
       >
         {children}

@@ -27,18 +27,21 @@ struct DividendsView: View {
                     await load()
                 }
             case .success(let page):
-                DividendsSummaryCard(page: page, year: year, income: income)
-                DividendChartSection(grouping: $grouping, year: year, page: page)
-                if case .success(let data) = income {
-                    DividendIncomeSection(data: data, depotID: loadedDepotID)
+                Group {
+                    DividendsSummaryCard(page: page, year: year, income: income)
+                    DividendChartSection(grouping: $grouping, year: year, page: page)
+                    if case .success(let data) = income {
+                        DividendIncomeSection(data: data, depotID: loadedDepotID)
+                    }
+                    DividendPaymentsSection(
+                        year: year,
+                        payments: page.payments(in: year),
+                        depots: page.depots,
+                        depotID: loadedDepotID,
+                        chartSaysNone: grouping == .month || page.dividends.isEmpty
+                    )
                 }
-                DividendPaymentsSection(
-                    year: year,
-                    payments: page.payments(in: year),
-                    depots: page.depots,
-                    depotID: loadedDepotID,
-                    chartSaysNone: grouping == .month || page.dividends.isEmpty
-                )
+                .disabled(loadedDepotID != model.depotScope)
             }
         }
         .refreshable {
